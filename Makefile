@@ -1,0 +1,31 @@
+CC ?= gcc
+CFLAGS ?= -std=c17 -Wall -Wextra -pedantic -g
+CPPFLAGS ?= -Iinclude -Isrc
+
+BUILD_DIR := build
+
+RUNTIME_TEST := $(BUILD_DIR)/runtime_tests
+FRONTEND_TEST := $(BUILD_DIR)/frontend_tests
+
+RUNTIME_TEST_SRC := tests/runtime_tests.c src/runtime.c
+FRONTEND_TEST_SRC := tests/frontend_tests.c src/lexer.c src/ast.c
+
+.PHONY: all test clean
+
+all: $(RUNTIME_TEST) $(FRONTEND_TEST)
+
+$(BUILD_DIR):
+	mkdir -p $(BUILD_DIR)
+
+$(RUNTIME_TEST): $(RUNTIME_TEST_SRC) src/runtime.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(RUNTIME_TEST_SRC) -o $(RUNTIME_TEST)
+
+$(FRONTEND_TEST): $(FRONTEND_TEST_SRC) include/lexer.h include/token.h include/ast.h src/ast.c | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FRONTEND_TEST_SRC) -o $(FRONTEND_TEST)
+
+test: all
+	./$(RUNTIME_TEST)
+	./$(FRONTEND_TEST)
+
+clean:
+	rm -rf $(BUILD_DIR)
