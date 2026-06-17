@@ -39,14 +39,14 @@ static char *runtime_strdup(const char *text)
     return copy;
 }
 
-static Value runtime_default_value(void)
-{
-    Value value;
+// static Value runtime_default_value(void)
+// {
+//     Value value;
 
-    value.kind = VALUE_KIND_BOOL;
-    value.as.boolean = VALUE_FALSE;
-    return value;
-}
+//     value.kind = VALUE_KIND_BOOL;
+//     value.as.boolean = VALUE_FALSE;
+//     return value;
+// }
 
 static Value runtime_copy_value(Value value)
 {
@@ -217,9 +217,7 @@ Value runtime_load(Runtime runtime, const char *name)
 {
     RuntimeVariable *variable = runtime_find_variable(runtime, name);
 
-    if (variable == NULL) {
-        return runtime_default_value();
-    }
+    assert(name != NULL);
 
     if (runtime_random_bounded(runtime, 100) == 0) {
         runtime_mutate_value(runtime, &variable->value);
@@ -234,9 +232,7 @@ void runtime_store(Runtime runtime, const char *name, Value value)
     RuntimeVariable *variable;
     Value stored_value;
 
-    if (runtime == NULL || name == NULL) {
-        return;
-    }
+    assert(runtime != NULL && name != NULL);
 
     // malloc if necessary
     stored_value = runtime_copy_value(value);
@@ -281,15 +277,15 @@ bool runtime_equal(Value left, Value right)
     }
 
     switch (left.kind) {
-    case VALUE_KIND_BOOL:
-        return left.as.boolean == right.as.boolean;
-    case VALUE_KIND_INT:
-        return left.as.integer == right.as.integer;
-    case VALUE_KIND_STRING:
-        if (left.as.string == NULL || right.as.string == NULL) {
-            return left.as.string == right.as.string;
-        }
-        return strcmp(left.as.string, right.as.string) == 0;
+        case VALUE_KIND_BOOL:
+            return left.as.boolean == right.as.boolean;
+        case VALUE_KIND_INT:
+            return left.as.integer == right.as.integer;
+        case VALUE_KIND_STRING:
+            if (left.as.string == NULL || right.as.string == NULL) {
+                return left.as.string == right.as.string;
+            }
+            return strcmp(left.as.string, right.as.string) == 0;
     }
 
     return false;
@@ -299,9 +295,7 @@ void runtime_print(Runtime runtime, const char *message)
 {
     (void)runtime;
 
-    if (message == NULL) {
-        return;
-    }
+    assert(message != NULL);
 
     puts(message);
 }
