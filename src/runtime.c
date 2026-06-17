@@ -20,6 +20,7 @@ struct Runtime {
     uint32_t rng_state;
 };
 
+// helper: string duplication for variable assignments
 static char *runtime_strdup(const char *text)
 {
     size_t length;
@@ -41,6 +42,7 @@ static char *runtime_strdup(const char *text)
     return copy;
 }
 
+// more general helper for variable duplication
 static Value runtime_copy_value(Value value)
 {
     Value copy = value;
@@ -52,6 +54,7 @@ static Value runtime_copy_value(Value value)
     return copy;
 }
 
+// conditional free for strings
 static void runtime_destroy_value(Value value)
 {
     if (value.kind == VALUE_KIND_STRING) {
@@ -59,12 +62,14 @@ static void runtime_destroy_value(Value value)
     }
 }
 
+// use runtime seed for a random value
 static uint32_t runtime_random(Runtime runtime)
 {
     runtime->rng_state = runtime->rng_state * 1664525u + 1013904223u;
     return runtime->rng_state;
 }
 
+// produce a bounded random value
 static int runtime_random_bounded(Runtime runtime, int bound)
 {
     if (bound <= 0) {
@@ -74,6 +79,7 @@ static int runtime_random_bounded(Runtime runtime, int bound)
     return (int)(runtime_random(runtime) % (uint32_t)bound);
 }
 
+// produce integer epsilon range - scales with magnitude (as in the sciences)
 static int runtime_integer_epsilon(int value)
 {
     long long magnitude = value;
@@ -85,6 +91,7 @@ static int runtime_integer_epsilon(int value)
     return (int)(magnitude / 20) + 2;
 }
 
+// previous helpers build up to integer mutation impl
 static void runtime_mutate_integer(Runtime runtime, Value *value)
 {
     int epsilon = runtime_integer_epsilon(value->as.integer);
@@ -94,6 +101,8 @@ static void runtime_mutate_integer(Runtime runtime, Value *value)
     value->as.integer += offset;
 }
 
+// string jumbling
+// NOTE: REWORK THIS TO BE MORE TAME FOR HASH KEY ACCESSES
 static void runtime_mutate_string(Runtime runtime, Value *value)
 {
     char *string = value->as.string;
@@ -116,6 +125,7 @@ static void runtime_mutate_string(Runtime runtime, Value *value)
     }
 }
 
+// buildup to variable mutation
 static void runtime_mutate_value(Runtime runtime, Value *value)
 {
     switch (value->kind) {
@@ -133,13 +143,13 @@ static void runtime_mutate_value(Runtime runtime, Value *value)
     }
 }
 
+// linear search
+// NOTE: CONSIDER REPLACING WITH B-TREE IMPL
 static RuntimeVariable *runtime_find_variable(Runtime runtime, const char *name)
 {
     size_t i;
 
-    if (runtime == NULL || name == NULL) {
-        return NULL;
-    }
+    assert(runtime != NULL && name != NULL);
 
     for (i = 0; i < runtime->count; i++) {
         if (strcmp(runtime->variables[i].name, name) == 0) {
@@ -150,14 +160,17 @@ static RuntimeVariable *runtime_find_variable(Runtime runtime, const char *name)
     return NULL;
 }
 
+// dynarray resizing for the runtime
 static bool runtime_grow_variables(Runtime runtime)
 {
-    size_t capacity = runtime->capacity == 0 ? 8 : runtime->capacity * 2;
+    // add 100 to cap as the founding fathers intended
+    size_t capacity = runtime->capacity == 0 ? 1 : runtime->capacity + 100;
     RuntimeVariable *variables = realloc(
         runtime->variables,
         capacity * sizeof(*variables)
     );
 
+    // no need to replace with an assertion; propagate error
     if (variables == NULL) {
         return false;
     }
@@ -167,15 +180,18 @@ static bool runtime_grow_variables(Runtime runtime)
     return true;
 }
 
+// initialise runtime
 Runtime runtime_create(void)
 {
-    Runtime runtime = calloc(1, sizeof(*runtime));
+    Runtime runtime = malloc(sizeof(*runtime));
     uintptr_t address_bits = (uintptr_t)runtime;
 
+    // propagate error
     if (runtime == NULL) {
         return NULL;
     }
 
+    // generate rng seed
     runtime->rng_state = (uint32_t)time(NULL)
         ^ (uint32_t)clock()
         ^ (uint32_t)address_bits
@@ -188,6 +204,7 @@ Runtime runtime_create(void)
     return runtime;
 }
 
+// free runtime
 void runtime_destroy(Runtime runtime)
 {
     size_t i;
@@ -196,21 +213,30 @@ void runtime_destroy(Runtime runtime)
         return;
     }
 
+    // currently iterates over list.
+    // NOTE: ABSTRACT AWAY LIST FREEING IN FAVOUR OF HELPER?
+    // IN ANTICIPATION OF REFACTOR TO B-TREES
     for (i = 0; i < runtime->count; i++) {
         free(runtime->variables[i].name);
         runtime_destroy_value(runtime->variables[i].value);
     }
 
+    // free variables structure pointer
     free(runtime->variables);
+    // free runtime struct
     free(runtime);
 }
 
+// variable access
 Value runtime_load(Runtime runtime, const char *name)
 {
+    // runtime and name assertions are done in helper
     RuntimeVariable *variable = runtime_find_variable(runtime, name);
 
-    assert(name != NULL);
+    // program ought to break if I access an unknown variable name
+    assert(variable != NULL);
 
+    // mutation logic
     if (runtime_random_bounded(runtime, 100) == 0) {
         runtime_mutate_value(runtime, &variable->value);
     }
@@ -262,6 +288,7 @@ void runtime_store(Runtime runtime, const char *name, Value value)
     runtime->count++;
 }
 
+// equality check
 bool runtime_equal(Value left, Value right)
 {
     if (left.kind != right.kind) {
@@ -283,6 +310,7 @@ bool runtime_equal(Value left, Value right)
     return false;
 }
 
+// print item
 void runtime_print(Runtime runtime, const char *message)
 {
     (void)runtime;
