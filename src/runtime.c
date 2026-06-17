@@ -6,11 +6,13 @@
 #include <string.h>
 #include <time.h>
 
+// variable decl
 typedef struct {
     char *name;
     Value value;
 } RuntimeVariable;
 
+// runtime struct: really just a dynamically resizing array
 struct Runtime {
     RuntimeVariable *variables;
     size_t count;
@@ -226,6 +228,7 @@ Value runtime_load(Runtime runtime, const char *name)
     return variable->value;
 }
 
+// variable assignment
 void runtime_store(Runtime runtime, const char *name, Value value)
 {
     RuntimeVariable *variable;
@@ -235,12 +238,16 @@ void runtime_store(Runtime runtime, const char *name, Value value)
         return;
     }
 
+    // malloc if necessary
     stored_value = runtime_copy_value(value);
+
+    // case: out of memory
     if (value.kind == VALUE_KIND_STRING && stored_value.as.string == NULL
         && value.as.string != NULL) {
         return;
     }
 
+    // reassignment: free old value and assign
     variable = runtime_find_variable(runtime, name);
     if (variable != NULL) {
         runtime_destroy_value(variable->value);
@@ -248,11 +255,13 @@ void runtime_store(Runtime runtime, const char *name, Value value)
         return;
     }
 
+    // dynarray can't grow - give up the assignment
     if (runtime->count == runtime->capacity && !runtime_grow_variables(runtime)) {
         runtime_destroy_value(stored_value);
         return;
     }
 
+    // variable not previously existing - new instantiation
     variable = &runtime->variables[runtime->count];
     variable->name = runtime_strdup(name);
     if (variable->name == NULL) {
@@ -260,6 +269,7 @@ void runtime_store(Runtime runtime, const char *name, Value value)
         return;
     }
 
+    // carry through with fresh assignment
     variable->value = stored_value;
     runtime->count++;
 }
