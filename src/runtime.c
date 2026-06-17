@@ -31,6 +31,8 @@ static char *runtime_strdup(const char *text)
 
     length = strlen(text);
     copy = malloc(length + 1);
+
+    // propagate if heap is full
     if (copy == NULL) {
         return NULL;
     }
@@ -38,15 +40,6 @@ static char *runtime_strdup(const char *text)
     memcpy(copy, text, length + 1);
     return copy;
 }
-
-// static Value runtime_default_value(void)
-// {
-//     Value value;
-
-//     value.kind = VALUE_KIND_BOOL;
-//     value.as.boolean = VALUE_FALSE;
-//     return value;
-// }
 
 static Value runtime_copy_value(Value value)
 {
@@ -107,15 +100,14 @@ static void runtime_mutate_string(Runtime runtime, Value *value)
     size_t length;
     size_t i;
 
-    if (string == NULL) {
-        return;
-    }
+    assert(string != NULL);
 
     length = strlen(string);
     if (length < 2) {
         return;
     }
 
+    // character jumbling
     for (i = length - 1; i > 0; i--) {
         size_t j = (size_t)runtime_random_bounded(runtime, (int)i + 1);
         char tmp = string[i];
