@@ -1,0 +1,297 @@
+#include "lexer.h"
+
+#include <ctype.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+/*
+ * The lexer walks through the source buffer one character at a time
+ * It skips whitespace, groups characters into tokens, and stores token text as
+ * slices pointing back into the original source
+ */
+
+
+typedef struct Lexer *Lexer;
+
+struct Lexer {
+    const char *start;
+    const char *current;
+    size_t line;
+    size_t column;
+    size_t token_line;
+    size_t token_column;
+};
+
+// Stops scanning when the current pointer reaches the string terminator
+static bool is_at_end(Lexer lexer) {
+    return *lexer->current == '\0';
+}
+
+// Consumes one character and keeps source position tracking in sync
+static char advance(Lexer lexer) {
+    char current = *lexer->current++;
+
+    if (current == '\n') {
+        lexer->line++;
+        lexer->column = 1;
+    } else {
+        lexer->column++;
+    }
+
+    return current;
+}
+
+// Reads the current character without consuming it
+static char peek(Lexer lexer) {
+    return *lexer->current;
+}
+
+// Consumes an expected character when a two-character token is possible
+static bool match(Lexer lexer, char expected) {
+    if (is_at_end(lexer) || *lexer->current != expected) {
+        return false;
+    }
+
+    advance(lexer);
+    return true;
+}
+
+// Ignores whitespace while still updating line and column positions
+static void skip_whitespace(Lexer lexer) {
+    for (;;) {
+        char current = peek(lexer);
+
+        if (current == ' ' || current == '\r' || current == '\t' ||
+            current == '\n') {
+            advance(lexer);
+            continue;
+        }
+
+        return;
+    }
+}
+
+// Allocates a token using the current source slice
+static Token make_token(Lexer lexer, TokenType type) {
+    Token token = malloc(sizeof(*token));
+
+    if (token == NULL) {
+        return NULL;
+    }
+
+    token->type = type;
+    token->start = lexer->start;
+    token->length = (size_t)(lexer->current - lexer->start);
+    token->line = lexer->token_line;
+    token->column = lexer->token_column;
+    token->int_value = 0;
+
+    return token;
+}
+
+// Reports invalid source using the same position data as normal tokens
+static Token make_error_token(Lexer lexer) {
+    return make_token(lexer, TOKEN_ERROR);
+}
+
+// Appends a token and grows the backing array when needed
+static bool token_array_push(TokenArray tokens, Token token) {
+    if (token == NULL) {
+        return false;
+    }
+
+    if (tokens->count == tokens->capacity) {
+        size_t new_capacity = tokens->capacity < 8 ? 8 : tokens->capacity * 2;
+        Token *new_items = realloc(tokens->items, new_capacity * sizeof(*new_items));
+
+        if (new_items == NULL) {
+            return false;
+        }
+
+        tokens->items = new_items;
+        tokens->capacity = new_capacity;
+    }
+
+    tokens->items[tokens->count++] = token;
+    return true;
+}
+
+// Identifiers may start with letters or underscores
+static bool is_identifier_start(char current) {
+    return isalpha((unsigned char)current) || current == '_';
+}
+
+// Identifier tails may also contain digits
+static bool is_identifier_part(char current) {
+    return isalnum((unsigned char)current) || current == '_';
+}
+
+// Distinguishes reserved words from ordinary identifiers
+static TokenType keyword_type(const char *start, size_t length) {
+    if (length == 2 && strncmp(start, "if", length) == 0) {
+        return TOKEN_IF;
+    }
+    if (length == 3 && strncmp(start, "let", length) == 0) {
+        return TOKEN_LET;
+    }
+    if (length == 4 && strncmp(start, "true", length) == 0) {
+        return TOKEN_TRUE;
+    }
+    if (length == 5 && strncmp(start, "false", length) == 0) {
+        return TOKEN_FALSE;
+    }
+    if (length == 5 && strncmp(start, "print", length) == 0) {
+        return TOKEN_PRINT;
+    }
+    if (length == 5 && strncmp(start, "until", length) == 0) {
+        return TOKEN_UNTIL;
+    }
+    if (length == 6 && strncmp(start, "assume", length) == 0) {
+        return TOKEN_ASSUME;
+    }
+
+    return TOKEN_IDENTIFIER;
+}
+
+// Scans an identifier and upgrades it to a keyword token when needed
+static Token identifier(Lexer lexer) {
+    while (is_identifier_part(peek(lexer))) {
+        advance(lexer);
+    }
+
+    size_t length = (size_t)(lexer->current - lexer->start);
+    return make_token(lexer, keyword_type(lexer->start, length));
+}
+
+// Scans a base-10 integer and stores the parsed numeric value on the token
+static Token integer(Lexer lexer) {
+    int64_t value = lexer->start[0] - '0';
+
+    while (isdigit((unsigned char)peek(lexer))) {
+        value = value * 10 + (advance(lexer) - '0');
+    }
+
+    Token token = make_token(lexer, TOKEN_INT_LITERAL);
+
+    if (token != NULL) {
+        token->int_value = value;
+    }
+
+    return token;
+}
+
+// Scans a quoted string and stores only the content between the quotes
+static Token string(Lexer lexer) {
+    while (!is_at_end(lexer) && peek(lexer) != '"') {
+        advance(lexer);
+    }
+
+    if (is_at_end(lexer)) {
+        return make_error_token(lexer);
+    }
+
+    advance(lexer);
+
+    Token token = make_token(lexer, TOKEN_STRING_LITERAL);
+
+    if (token != NULL) {
+        token->start++;
+        token->length -= 2;
+    }
+
+    return token;
+}
+
+// Produces the next token from the current scanner position
+static Token next_token(Lexer lexer) {
+    skip_whitespace(lexer);
+
+    lexer->start = lexer->current;
+    lexer->token_line = lexer->line;
+    lexer->token_column = lexer->column;
+
+    if (is_at_end(lexer)) {
+        return make_token(lexer, TOKEN_EOF);
+    }
+
+    char current = advance(lexer);
+
+    if (is_identifier_start(current)) {
+        return identifier(lexer);
+    }
+
+    if (isdigit((unsigned char)current)) {
+        return integer(lexer);
+    }
+
+    switch (current) {
+        case '"':
+            return string(lexer);
+        case '(':
+            return make_token(lexer, TOKEN_LEFT_PAREN);
+        case ')':
+            return make_token(lexer, TOKEN_RIGHT_PAREN);
+        case '{':
+            return make_token(lexer, TOKEN_LEFT_BRACE);
+        case '}':
+            return make_token(lexer, TOKEN_RIGHT_BRACE);
+        case '=':
+            return make_token(lexer,
+                              match(lexer, '=') ? TOKEN_EQUAL_EQUAL
+                                                : TOKEN_EQUAL);
+        default:
+            return make_error_token(lexer);
+    }
+}
+
+TokenArray lexer_tokenise(const char *source) {
+    if (source == NULL) {
+        return NULL;
+    }
+
+    struct Lexer lexer = {
+        .start = source,
+        .current = source,
+        .line = 1,
+        .column = 1,
+        .token_line = 1,
+        .token_column = 1
+    };
+
+    TokenArray tokens = calloc(1, sizeof(*tokens));
+
+    if (tokens == NULL) {
+        return NULL;
+    }
+
+    for (;;) {
+        Token token = next_token(&lexer);
+
+        if (!token_array_push(tokens, token)) {
+            free(token);
+            token_array_destroy(tokens);
+            return NULL;
+        }
+
+        if (token->type == TOKEN_EOF || token->type == TOKEN_ERROR) {
+            break;
+        }
+    }
+
+    return tokens;
+}
+
+void token_array_destroy(TokenArray tokens) {
+    if (tokens == NULL) {
+        return;
+    }
+
+    for (size_t i = 0; i < tokens->count; i++) {
+        free(tokens->items[i]);
+    }
+
+    free(tokens->items);
+    free(tokens);
+}
