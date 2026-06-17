@@ -1,20 +1,17 @@
 #include "../include/runtime.h"
+#include "../include/var_bst.h"
 
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <assert.h>
 
-// variable decl
-typedef struct {
-    char *name;
-    Value value;
-} RuntimeVariable;
-
+// SECTION ONE: RUNTIME AND VALUE BASIC INTERACTION
 // runtime struct: really just a dynamically resizing array
 struct Runtime {
-    RuntimeVariable *variables;
+    bintreeroot vartree;
     size_t count;
     size_t capacity;
     uint32_t rng_state;
@@ -61,6 +58,44 @@ static void runtime_destroy_value(Value value)
         free(value.as.string);
     }
 }
+
+
+
+
+
+
+// SECTION 2: RUNTIMEVARIABLE HELPERS 
+
+// variable decl, and the relevant helpers below
+// because the RuntimeVariable type is what ends up being the BST element
+struct RuntimeVariable {
+    char *name;
+    Value value;
+};
+typedef struct RuntimeVariable *RuntimeVariable;
+
+static void free_runtimevar( BST_ELEMENT var ) {
+    RuntimeVariable v = var;
+    free(v->name);
+    runtime_destroy_value(v->value);
+}
+
+static int cmp_runtimevar( const char *key, BST_ELEMENT el ) {
+    RuntimeVariable e = el;
+    return strcmp(key, e->name);
+}
+
+static const char *key_runtimevar( BST_ELEMENT el ) {
+    RuntimeVariable e = el;
+    return e->name;
+}
+
+
+
+
+
+
+// SECTION 3: MUTATION LOGIC
 
 // use runtime seed for a random value
 static uint32_t runtime_random(Runtime runtime)
@@ -143,41 +178,19 @@ static void runtime_mutate_value(Runtime runtime, Value *value)
     }
 }
 
-// linear search
-// NOTE: CONSIDER REPLACING WITH B-TREE IMPL
-static RuntimeVariable *runtime_find_variable(Runtime runtime, const char *name)
-{
-    size_t i;
 
+
+
+
+
+// SECTION 4: RUNTIME OUTSIDE-FACING FUNCTIONALITY
+
+// linear search
+static RuntimeVariable runtime_find_variable(Runtime runtime, const char *name)
+{
     assert(runtime != NULL && name != NULL);
 
-    for (i = 0; i < runtime->count; i++) {
-        if (strcmp(runtime->variables[i].name, name) == 0) {
-            return &runtime->variables[i];
-        }
-    }
-
-    return NULL;
-}
-
-// dynarray resizing for the runtime
-static bool runtime_grow_variables(Runtime runtime)
-{
-    // add 100 to cap as the founding fathers intended
-    size_t capacity = runtime->capacity == 0 ? 1 : runtime->capacity + 100;
-    RuntimeVariable *variables = realloc(
-        runtime->variables,
-        capacity * sizeof(*variables)
-    );
-
-    // no need to replace with an assertion; propagate error
-    if (variables == NULL) {
-        return false;
-    }
-
-    runtime->variables = variables;
-    runtime->capacity = capacity;
-    return true;
+    return bintree_find(runtime->vartree, name);
 }
 
 // initialise runtime
@@ -190,6 +203,8 @@ Runtime runtime_create(void)
     if (runtime == NULL) {
         return NULL;
     }
+
+    runtime->vartree = (bintreeroot){ .tree = NULL, .fef = &free_runtimevar, .cmpf = &cmp_runtimevar, .keyf = &key_runtimevar };
 
     // generate rng seed
     runtime->rng_state = (uint32_t)time(NULL)
@@ -204,25 +219,21 @@ Runtime runtime_create(void)
     return runtime;
 }
 
+// freeing runtime structure helper.
+static void runtime_free_vars(Runtime runtime) {
+    free_bintree( runtime->vartree );
+}
+
 // free runtime
 void runtime_destroy(Runtime runtime)
 {
-    size_t i;
-
     if (runtime == NULL) {
         return;
     }
 
-    // currently iterates over list.
-    // NOTE: ABSTRACT AWAY LIST FREEING IN FAVOUR OF HELPER?
-    // IN ANTICIPATION OF REFACTOR TO B-TREES
-    for (i = 0; i < runtime->count; i++) {
-        free(runtime->variables[i].name);
-        runtime_destroy_value(runtime->variables[i].value);
-    }
+    // free variable structure, whatever it may be
+    runtime_free_vars(runtime);
 
-    // free variables structure pointer
-    free(runtime->variables);
     // free runtime struct
     free(runtime);
 }
@@ -231,7 +242,7 @@ void runtime_destroy(Runtime runtime)
 Value runtime_load(Runtime runtime, const char *name)
 {
     // runtime and name assertions are done in helper
-    RuntimeVariable *variable = runtime_find_variable(runtime, name);
+    RuntimeVariable variable = runtime_find_variable(runtime, name);
 
     // program ought to break if I access an unknown variable name
     assert(variable != NULL);
@@ -247,7 +258,6 @@ Value runtime_load(Runtime runtime, const char *name)
 // variable assignment
 void runtime_store(Runtime runtime, const char *name, Value value)
 {
-    RuntimeVariable *variable;
     Value stored_value;
 
     assert(runtime != NULL && name != NULL);
@@ -261,30 +271,28 @@ void runtime_store(Runtime runtime, const char *name, Value value)
         return;
     }
 
-    // reassignment: free old value and assign
-    variable = runtime_find_variable(runtime, name);
-    if (variable != NULL) {
-        runtime_destroy_value(variable->value);
-        variable->value = stored_value;
-        return;
-    }
+    // this is an element and is therefore freed within var_bst
+    RuntimeVariable variable = malloc(sizeof(struct RuntimeVariable));
+    if (variable == NULL) return;
 
-    // dynarray can't grow - give up the assignment
-    if (runtime->count == runtime->capacity && !runtime_grow_variables(runtime)) {
-        runtime_destroy_value(stored_value);
-        return;
-    }
-
-    // variable not previously existing - new instantiation
-    variable = &runtime->variables[runtime->count];
     variable->name = runtime_strdup(name);
     if (variable->name == NULL) {
         runtime_destroy_value(stored_value);
+        free(variable);
         return;
     }
 
-    // carry through with fresh assignment
     variable->value = stored_value;
+
+    // attempt reassignment or fresh assignment
+    bool success = bintree_set(&runtime->vartree, variable);
+    // malloc failed
+    if (success == false) {
+        free_runtimevar(variable);
+        free(variable);
+        return;
+    }
+
     runtime->count++;
 }
 
