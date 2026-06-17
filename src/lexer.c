@@ -295,3 +295,46 @@ void token_array_destroy(TokenArray tokens) {
     free(tokens->items);
     free(tokens);
 }
+
+const char *token_type_name(TokenType type) {
+    switch (type) {
+        case TOKEN_EOF:
+            return "end of file";
+        case TOKEN_ERROR:
+            return "error";
+        case TOKEN_IDENTIFIER:
+            return "identifier";
+        case TOKEN_INT_LITERAL:
+            return "integer literal";
+        case TOKEN_STRING_LITERAL:
+            return "string literal";
+        case TOKEN_TRUE:
+            return "true";
+        case TOKEN_FALSE:
+            return "false";
+        case TOKEN_LET:
+            return "let";
+        case TOKEN_IF:
+            return "if";
+        case TOKEN_ASSUME:
+            return "assume";
+        case TOKEN_UNTIL:
+            return "until";
+        case TOKEN_PRINT:
+            return "print";
+        case TOKEN_LEFT_PAREN:
+            return "left parenthesis";
+        case TOKEN_RIGHT_PAREN:
+            return "right parenthesis";
+        case TOKEN_LEFT_BRACE:
+            return "left brace";
+        case TOKEN_RIGHT_BRACE:
+            return "right brace";
+        case TOKEN_EQUAL:
+            return "equal";
+        case TOKEN_EQUAL_EQUAL:
+            return "equal equal";
+    }
+
+    return "unknown token";
+}
