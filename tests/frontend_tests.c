@@ -288,6 +288,130 @@ static bool test_parser_parse_control_blocks(void) {
     return true;
 }
 
+// Checks that boolean equality conditions store name and expected value
+static bool test_parser_parse_bool_condition(void) {
+    TokenArray tokens = lexer_tokenise("if (alive == true) { print(\"ok\") }");
+    struct ParserError error;
+    AstProgram program;
+    AstCondition condition;
+
+    CHECK(tokens != NULL);
+
+    program = parser_parse(tokens, &error);
+
+    CHECK(program != NULL);
+    CHECK(error.status == PARSER_OK);
+    CHECK(program->count == 1);
+    CHECK(program->statements[0]->type == AST_STMT_IF);
+
+    condition = program->statements[0]->as.if_stmt->condition;
+    CHECK(source_slice_equals(condition->name_start, condition->name_length,
+                              "alive"));
+    CHECK(condition->expected_value->kind == AST_VALUE_BOOL);
+    CHECK(condition->expected_value->as.bool_value);
+
+    ast_free_program(program);
+    token_array_destroy(tokens);
+    return true;
+}
+
+// Checks that integer equality conditions store name and expected value
+static bool test_parser_parse_int_condition(void) {
+    TokenArray tokens =
+        lexer_tokenise("until (count == 100) { let count = 100 }");
+    struct ParserError error;
+    AstProgram program;
+    AstCondition condition;
+
+    CHECK(tokens != NULL);
+
+    program = parser_parse(tokens, &error);
+
+    CHECK(program != NULL);
+    CHECK(error.status == PARSER_OK);
+    CHECK(program->count == 1);
+    CHECK(program->statements[0]->type == AST_STMT_UNTIL);
+
+    condition = program->statements[0]->as.until_stmt->condition;
+    CHECK(source_slice_equals(condition->name_start, condition->name_length,
+                              "count"));
+    CHECK(condition->expected_value->kind == AST_VALUE_INT);
+    CHECK(condition->expected_value->as.int_value == 100);
+
+    ast_free_program(program);
+    token_array_destroy(tokens);
+    return true;
+}
+
+// Checks that string equality conditions store name and expected value
+static bool test_parser_parse_string_condition(void) {
+    TokenArray tokens =
+        lexer_tokenise("assume (key == \"alive\") { print(\"ok\") }");
+    struct ParserError error;
+    AstProgram program;
+    AstCondition condition;
+
+    CHECK(tokens != NULL);
+
+    program = parser_parse(tokens, &error);
+
+    CHECK(program != NULL);
+    CHECK(error.status == PARSER_OK);
+    CHECK(program->count == 1);
+    CHECK(program->statements[0]->type == AST_STMT_ASSUME);
+
+    condition = program->statements[0]->as.assume_stmt->condition;
+    CHECK(source_slice_equals(condition->name_start, condition->name_length,
+                              "key"));
+    CHECK(condition->expected_value->kind == AST_VALUE_STRING);
+    CHECK(source_slice_equals(
+        condition->expected_value->as.string_value.start,
+        condition->expected_value->as.string_value.length, "alive"));
+
+    ast_free_program(program);
+    token_array_destroy(tokens);
+    return true;
+}
+
+// Checks that conditions require equality rather than assignment
+static bool test_parser_rejects_assignment_in_condition(void) {
+    TokenArray tokens = lexer_tokenise("if (alive = true) { print(\"bad\") }");
+    struct ParserError error;
+    AstProgram program;
+
+    CHECK(tokens != NULL);
+
+    program = parser_parse(tokens, &error);
+
+    CHECK(program == NULL);
+    CHECK(error.status == PARSER_ERR_UNEXPECTED_TOKEN);
+    CHECK(error.token->type == TOKEN_EQUAL);
+    CHECK(strstr(error.message, "expected ==") != NULL);
+
+    token_array_destroy(tokens);
+    return true;
+}
+
+// Checks that condition right-hand sides must be literals
+static bool test_parser_rejects_identifier_condition_values(void) {
+    TokenArray tokens =
+        lexer_tokenise("if (alive == expected) { print(\"bad\") }");
+    struct ParserError error;
+    AstProgram program;
+
+    CHECK(tokens != NULL);
+
+    program = parser_parse(tokens, &error);
+
+    CHECK(program == NULL);
+    CHECK(error.status == PARSER_ERR_UNEXPECTED_TOKEN);
+    CHECK(error.token->type == TOKEN_IDENTIFIER);
+    CHECK(strstr(error.message, "expected literal") != NULL);
+
+    token_array_destroy(tokens);
+    return true;
+}
+
 // Checks that missing closing braces are reported cleanly
 static bool test_parser_reports_unclosed_blocks(void) {
     TokenArray tokens = lexer_tokenise("if (alive == true) { print(\"alive\")");
@@ -341,6 +465,16 @@ int main(void) {
                     test_parser_parse_variable_decl_and_print);
     test_runner_run(&runner, "parser_parse_control_blocks",
                     test_parser_parse_control_blocks);
+    test_runner_run(&runner, "parser_parse_bool_condition",
+                    test_parser_parse_bool_condition);
+    test_runner_run(&runner, "parser_parse_int_condition",
+                    test_parser_parse_int_condition);
+    test_runner_run(&runner, "parser_parse_string_condition",
+                    test_parser_parse_string_condition);
+    test_runner_run(&runner, "parser_rejects_assignment_in_condition",
+                    test_parser_rejects_assignment_in_condition);
+    test_runner_run(&runner, "parser_rejects_identifier_condition_values",
+                    test_parser_rejects_identifier_condition_values);
     test_runner_run(&runner, "parser_reports_unclosed_blocks",
                     test_parser_reports_unclosed_blocks);
     test_runner_run(&runner, "parser_reports_null_input",

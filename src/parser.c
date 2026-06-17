@@ -182,7 +182,7 @@ static AstValue parser_value_from_token(Parser parser, Token token) {
     return value;
 }
 
-// Captures condition tokens without allocating AST nodes too early
+// Parses name == literal conditions into condition name and expected value tokens
 static bool parser_parse_condition_tokens(Parser parser, Token *name,
                                           Token *value) {
     if (name == NULL || value == NULL) {
