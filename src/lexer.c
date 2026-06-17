@@ -12,6 +12,9 @@
  * slices pointing back into the original source
  */
 
+
+typedef struct Lexer *Lexer;
+
 struct Lexer {
     const char *start;
     const char *current;
@@ -20,12 +23,13 @@ struct Lexer {
     size_t token_line;
     size_t token_column;
 };
-typedef struct Lexer *Lexer;
 
+// Stops scanning when the current pointer reaches the string terminator
 static bool is_at_end(Lexer lexer) {
     return *lexer->current == '\0';
 }
 
+// Consumes one character and keeps source position tracking in sync
 static char advance(Lexer lexer) {
     char current = *lexer->current++;
 
@@ -39,10 +43,12 @@ static char advance(Lexer lexer) {
     return current;
 }
 
+// Reads the current character without consuming it
 static char peek(Lexer lexer) {
     return *lexer->current;
 }
 
+// Consumes an expected character when a two-character token is possible
 static bool match(Lexer lexer, char expected) {
     if (is_at_end(lexer) || *lexer->current != expected) {
         return false;
@@ -52,6 +58,7 @@ static bool match(Lexer lexer, char expected) {
     return true;
 }
 
+// Ignores whitespace while still updating line and column positions
 static void skip_whitespace(Lexer lexer) {
     for (;;) {
         char current = peek(lexer);
@@ -66,6 +73,7 @@ static void skip_whitespace(Lexer lexer) {
     }
 }
 
+// Allocates a token using the current source slice
 static Token make_token(Lexer lexer, TokenType type) {
     Token token = malloc(sizeof(*token));
 
@@ -83,10 +91,12 @@ static Token make_token(Lexer lexer, TokenType type) {
     return token;
 }
 
+// Reports invalid source using the same position data as normal tokens
 static Token make_error_token(Lexer lexer) {
     return make_token(lexer, TOKEN_ERROR);
 }
 
+// Appends a token and grows the backing array when needed
 static bool token_array_push(TokenArray tokens, Token token) {
     if (token == NULL) {
         return false;
@@ -108,14 +118,17 @@ static bool token_array_push(TokenArray tokens, Token token) {
     return true;
 }
 
+// Identifiers may start with letters or underscores
 static bool is_identifier_start(char current) {
     return isalpha((unsigned char)current) || current == '_';
 }
 
+// Identifier tails may also contain digits
 static bool is_identifier_part(char current) {
     return isalnum((unsigned char)current) || current == '_';
 }
 
+// Distinguishes reserved words from ordinary identifiers
 static TokenType keyword_type(const char *start, size_t length) {
     if (length == 2 && strncmp(start, "if", length) == 0) {
         return TOKEN_IF;
@@ -142,6 +155,7 @@ static TokenType keyword_type(const char *start, size_t length) {
     return TOKEN_IDENTIFIER;
 }
 
+// Scans an identifier and upgrades it to a keyword token when needed
 static Token identifier(Lexer lexer) {
     while (is_identifier_part(peek(lexer))) {
         advance(lexer);
@@ -151,6 +165,7 @@ static Token identifier(Lexer lexer) {
     return make_token(lexer, keyword_type(lexer->start, length));
 }
 
+// Scans a base-10 integer and stores the parsed numeric value on the token
 static Token integer(Lexer lexer) {
     int64_t value = lexer->start[0] - '0';
 
@@ -167,6 +182,7 @@ static Token integer(Lexer lexer) {
     return token;
 }
 
+// Scans a quoted string and stores only the content between the quotes
 static Token string(Lexer lexer) {
     while (!is_at_end(lexer) && peek(lexer) != '"') {
         advance(lexer);
@@ -188,6 +204,7 @@ static Token string(Lexer lexer) {
     return token;
 }
 
+// Produces the next token from the current scanner position
 static Token next_token(Lexer lexer) {
     skip_whitespace(lexer);
 
