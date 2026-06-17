@@ -10,7 +10,7 @@ TARGET = runtime_tests
 
 all: $(TARGET)
 
-$(TARGET): $(TEST_SRC) $(RUNTIME_SRC) ../src/runtime.h
+$(TARGET): $(TEST_SRC) $(RUNTIME_SRC) ../include/runtime.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(TEST_SRC) $(RUNTIME_SRC) -o $(TARGET)
 
 test: $(TARGET)

@@ -1,4 +1,4 @@
-#include "runtime.h"
+#include "../include/runtime.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -64,13 +64,13 @@ static void runtime_destroy_value(Value value)
     }
 }
 
-static uint32_t runtime_random(Runtime *runtime)
+static uint32_t runtime_random(Runtime runtime)
 {
     runtime->rng_state = runtime->rng_state * 1664525u + 1013904223u;
     return runtime->rng_state;
 }
 
-static int runtime_random_bounded(Runtime *runtime, int bound)
+static int runtime_random_bounded(Runtime runtime, int bound)
 {
     if (bound <= 0) {
         return 0;
@@ -90,7 +90,7 @@ static int runtime_integer_epsilon(int value)
     return (int)(magnitude / 20) + 2;
 }
 
-static void runtime_mutate_integer(Runtime *runtime, Value *value)
+static void runtime_mutate_integer(Runtime runtime, Value *value)
 {
     int epsilon = runtime_integer_epsilon(value->as.integer);
     int span = epsilon * 2 + 1;
@@ -99,7 +99,7 @@ static void runtime_mutate_integer(Runtime *runtime, Value *value)
     value->as.integer += offset;
 }
 
-static void runtime_mutate_string(Runtime *runtime, Value *value)
+static void runtime_mutate_string(Runtime runtime, Value *value)
 {
     char *string = value->as.string;
     size_t length;
@@ -122,7 +122,7 @@ static void runtime_mutate_string(Runtime *runtime, Value *value)
     }
 }
 
-static void runtime_mutate_value(Runtime *runtime, Value *value)
+static void runtime_mutate_value(Runtime runtime, Value *value)
 {
     switch (value->kind) {
     case VALUE_KIND_BOOL:
@@ -139,7 +139,7 @@ static void runtime_mutate_value(Runtime *runtime, Value *value)
     }
 }
 
-static RuntimeVariable *runtime_find_variable(Runtime *runtime, const char *name)
+static RuntimeVariable *runtime_find_variable(Runtime runtime, const char *name)
 {
     size_t i;
 
@@ -156,7 +156,7 @@ static RuntimeVariable *runtime_find_variable(Runtime *runtime, const char *name
     return NULL;
 }
 
-static bool runtime_grow_variables(Runtime *runtime)
+static bool runtime_grow_variables(Runtime runtime)
 {
     size_t capacity = runtime->capacity == 0 ? 8 : runtime->capacity * 2;
     RuntimeVariable *variables = realloc(
@@ -173,9 +173,9 @@ static bool runtime_grow_variables(Runtime *runtime)
     return true;
 }
 
-Runtime *runtime_create(void)
+Runtime runtime_create(void)
 {
-    Runtime *runtime = calloc(1, sizeof(*runtime));
+    Runtime runtime = calloc(1, sizeof(*runtime));
     uintptr_t address_bits = (uintptr_t)runtime;
 
     if (runtime == NULL) {
@@ -194,7 +194,7 @@ Runtime *runtime_create(void)
     return runtime;
 }
 
-void runtime_destroy(Runtime *runtime)
+void runtime_destroy(Runtime runtime)
 {
     size_t i;
 
@@ -211,7 +211,7 @@ void runtime_destroy(Runtime *runtime)
     free(runtime);
 }
 
-Value runtime_load(Runtime *runtime, const char *name)
+Value runtime_load(Runtime runtime, const char *name)
 {
     RuntimeVariable *variable = runtime_find_variable(runtime, name);
 
@@ -226,7 +226,7 @@ Value runtime_load(Runtime *runtime, const char *name)
     return variable->value;
 }
 
-void runtime_store(Runtime *runtime, const char *name, Value value)
+void runtime_store(Runtime runtime, const char *name, Value value)
 {
     RuntimeVariable *variable;
     Value stored_value;
@@ -285,7 +285,7 @@ bool runtime_equal(Value left, Value right)
     return false;
 }
 
-void runtime_print(Runtime *runtime, const char *message)
+void runtime_print(Runtime runtime, const char *message)
 {
     (void)runtime;
 

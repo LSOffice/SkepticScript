@@ -23,15 +23,15 @@ typedef struct {
     } as;
 } Value;
 
-typedef struct Runtime Runtime;
+typedef struct Runtime *Runtime;
 
-Runtime *runtime_create(void);
-void runtime_destroy(Runtime *runtime);
+Runtime runtime_create(void);
+void runtime_destroy(Runtime runtime);
 
-Value runtime_load(Runtime *runtime, const char *name);
-void runtime_store(Runtime *runtime, const char *name, Value value);
+Value runtime_load(Runtime runtime, const char *name);
+void runtime_store(Runtime runtime, const char *name, Value value);
 
 bool runtime_equal(Value left, Value right);
-void runtime_print(Runtime *runtime, const char *message);
+void runtime_print(Runtime runtime, const char *message);
 
 #endif
