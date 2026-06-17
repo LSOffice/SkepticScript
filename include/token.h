@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// Token kinds emitted by the lexer and consumed by the parser
 typedef enum {
     TOKEN_EOF,
     TOKEN_ERROR,
@@ -30,20 +31,26 @@ typedef enum {
     TOKEN_EQUAL_EQUAL
 } TokenType;
 
-typedef struct {
+typedef struct Token *Token;
+
+// Points into the original source buffer instead of copying token text
+struct Token {
     TokenType type;
     const char *start;
     size_t length;
     size_t line;
     size_t column;
     int64_t int_value;
-} Token;
+};
 
-typedef struct {
+typedef struct TokenArray *TokenArray;
+
+// Growable token list produced from one source file
+struct TokenArray {
     Token *items;
     size_t count;
     size_t capacity;
-} TokenArray;
+};
 
 const char *token_type_name(TokenType type);
 
