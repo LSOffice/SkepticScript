@@ -9,7 +9,6 @@ static void ast_free_if_stmt(AstIfStmt if_stmt);
 static void ast_free_assume_stmt(AstAssumeStmt assume_stmt);
 static void ast_free_until_stmt(AstUntilStmt until_stmt);
 static void ast_free_print_stmt(AstPrintStmt print_stmt);
-static void ast_free_stmt(AstStmt statement);
 
 // Shared growable-array append logic for programs and block bodies
 static bool append_statement(AstStmt **body, size_t *count, size_t *capacity,
@@ -379,8 +378,7 @@ static void ast_free_print_stmt(AstPrintStmt print_stmt) {
     free(print_stmt);
 }
 
-// Dispatches cleanup using the tagged statement variant
-static void ast_free_stmt(AstStmt statement) {
+void ast_free_stmt(AstStmt statement) {
     if (statement == NULL) {
         return;
     }

@@ -37,6 +37,9 @@ bool ast_if_stmt_append(AstIfStmt if_stmt, AstStmt statement);
 bool ast_assume_stmt_append(AstAssumeStmt assume_stmt, AstStmt statement);
 bool ast_until_stmt_append(AstUntilStmt until_stmt, AstStmt statement);
 
+// Frees a tagged statement and every node it owns
+void ast_free_stmt(AstStmt statement);
+
 void ast_free_program(AstProgram program);
 
 #endif

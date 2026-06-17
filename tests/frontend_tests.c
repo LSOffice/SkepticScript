@@ -21,6 +21,15 @@ static bool token_text_equals(Token token, const char *expected) {
            strncmp(token->start, expected, length) == 0;
 }
 
+// Compares a parser-owned source slice with an expected C string
+static bool source_slice_equals(const char *start, size_t length,
+                                const char *expected) {
+    size_t expected_length = strlen(expected);
+
+    return start != NULL && length == expected_length &&
+           strncmp(start, expected, length) == 0;
+}
+
 // Checks that the lexer recognises all v0.1 keywords and literal tokens
 static bool test_lexer_recognises_keywords_and_literals(void) {
     const char *source =
@@ -181,7 +190,7 @@ static bool test_parser_parse_reports_lexer_errors(void) {
 
 // Checks that unsupported statement grammar reports a useful error
 static bool test_parser_parse_reports_unexpected_statement_tokens(void) {
-    TokenArray tokens = lexer_tokenise("let alive = true");
+    TokenArray tokens = lexer_tokenise(")");
     struct ParserError error;
     AstProgram program;
 
@@ -193,7 +202,106 @@ static bool test_parser_parse_reports_unexpected_statement_tokens(void) {
     CHECK(error.status == PARSER_ERR_UNEXPECTED_TOKEN);
     CHECK(error.token == tokens->items[0]);
     CHECK(strstr(error.message, "expected statement") != NULL);
-    CHECK(strstr(error.message, "found let") != NULL);
+    CHECK(strstr(error.message, "found right parenthesis") != NULL);
+
+    token_array_destroy(tokens);
+    return true;
+}
+
+// Checks that let and print statements produce the expected AST nodes
+static bool test_parser_parse_variable_decl_and_print(void) {
+    TokenArray tokens = lexer_tokenise("let alive = true print(\"alive\")");
+    struct ParserError error;
+    AstProgram program;
+
+    CHECK(tokens != NULL);
+
+    program = parser_parse(tokens, &error);
+
+    CHECK(program != NULL);
+    CHECK(error.status == PARSER_OK);
+    CHECK(program->count == 2);
+
+    CHECK(program->statements[0]->type == AST_STMT_VARIABLE_DECL);
+    CHECK(source_slice_equals(
+        program->statements[0]->as.variable_decl->name_start,
+        program->statements[0]->as.variable_decl->name_length, "alive"));
+    CHECK(program->statements[0]->as.variable_decl->value->kind ==
+          AST_VALUE_BOOL);
+    CHECK(program->statements[0]->as.variable_decl->value->as.bool_value);
+
+    CHECK(program->statements[1]->type == AST_STMT_PRINT);
+    CHECK(source_slice_equals(
+        program->statements[1]->as.print_stmt->message_start,
+        program->statements[1]->as.print_stmt->message_length, "alive"));
+
+    ast_free_program(program);
+    token_array_destroy(tokens);
+    return true;
+}
+
+// Checks that if, assume, and until blocks parse with nested statements
+static bool test_parser_parse_control_blocks(void) {
+    const char *source =
+        "if (alive == true) { print(\"alive\") } "
+        "assume (key == \"alive\") { print(\"stable\") } "
+        "until (count == 100) { let count = 100 }";
+    TokenArray tokens = lexer_tokenise(source);
+    struct ParserError error;
+    AstProgram program;
+    AstIfStmt if_stmt;
+    AstAssumeStmt assume_stmt;
+    AstUntilStmt until_stmt;
+
+    CHECK(tokens != NULL);
+
+    program = parser_parse(tokens, &error);
+
+    CHECK(program != NULL);
+    CHECK(error.status == PARSER_OK);
+    CHECK(program->count == 3);
+
+    CHECK(program->statements[0]->type == AST_STMT_IF);
+    if_stmt = program->statements[0]->as.if_stmt;
+    CHECK(if_stmt->body_count == 1);
+    CHECK(if_stmt->body[0]->type == AST_STMT_PRINT);
+    CHECK(if_stmt->condition->expected_value->kind == AST_VALUE_BOOL);
+    CHECK(if_stmt->condition->expected_value->as.bool_value);
+
+    CHECK(program->statements[1]->type == AST_STMT_ASSUME);
+    assume_stmt = program->statements[1]->as.assume_stmt;
+    CHECK(assume_stmt->body_count == 1);
+    CHECK(assume_stmt->body[0]->type == AST_STMT_PRINT);
+    CHECK(assume_stmt->condition->expected_value->kind == AST_VALUE_STRING);
+    CHECK(assume_stmt->condition->expected_value->as.string_value.length ==
+          strlen("alive"));
+
+    CHECK(program->statements[2]->type == AST_STMT_UNTIL);
+    until_stmt = program->statements[2]->as.until_stmt;
+    CHECK(until_stmt->body_count == 1);
+    CHECK(until_stmt->body[0]->type == AST_STMT_VARIABLE_DECL);
+    CHECK(until_stmt->condition->expected_value->kind == AST_VALUE_INT);
+    CHECK(until_stmt->condition->expected_value->as.int_value == 100);
+
+    ast_free_program(program);
+    token_array_destroy(tokens);
+    return true;
+}
+
+// Checks that missing closing braces are reported cleanly
+static bool test_parser_reports_unclosed_blocks(void) {
+    TokenArray tokens = lexer_tokenise("if (alive == true) { print(\"alive\")");
+    struct ParserError error;
+    AstProgram program;
+
+    CHECK(tokens != NULL);
+
+    program = parser_parse(tokens, &error);
+
+    CHECK(program == NULL);
+    CHECK(error.status == PARSER_ERR_UNEXPECTED_TOKEN);
+    CHECK(error.token->type == TOKEN_EOF);
+    CHECK(strstr(error.message, "expected }") != NULL);
 
     token_array_destroy(tokens);
     return true;
@@ -229,6 +337,12 @@ int main(void) {
                     test_parser_parse_reports_lexer_errors);
     test_runner_run(&runner, "parser_parse_reports_unexpected_statement_tokens",
                     test_parser_parse_reports_unexpected_statement_tokens);
+    test_runner_run(&runner, "parser_parse_variable_decl_and_print",
+                    test_parser_parse_variable_decl_and_print);
+    test_runner_run(&runner, "parser_parse_control_blocks",
+                    test_parser_parse_control_blocks);
+    test_runner_run(&runner, "parser_reports_unclosed_blocks",
+                    test_parser_reports_unclosed_blocks);
     test_runner_run(&runner, "parser_reports_null_input",
                     test_parser_reports_null_input);
 
