@@ -14,6 +14,8 @@ typedef enum {
     OP_JUMP_FALSE,
     OP_JUMP_TRUE,
     OP_JUMP,
+    OP_ASSUME_BEGIN,
+    OP_ASSUME_END,
     OP_PRINT,
     OP_HALT
 } OpCode;

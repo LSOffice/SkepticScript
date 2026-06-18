@@ -9,7 +9,9 @@ typedef struct VmState *VmState;
 
 struct VmState {
     Value       accumulator;
+    Value       last_loaded;
     bool        acc_valid;
+    bool        last_loaded_valid;
     const char *store_target;
     size_t      pc;
 };
@@ -48,7 +50,9 @@ static VmResult vm_execute(Bytecode bytecode, Runtime runtime, VmState state) {
                     return VM_ERR_BAD_OPERAND;
                 }
                 state->accumulator = runtime_load(runtime, bytecode->names[instr->operand]);
+                state->last_loaded = state->accumulator;
                 state->acc_valid = true;
+                state->last_loaded_valid = true;
                 break;
             }
 
@@ -123,6 +127,26 @@ static VmResult vm_execute(Bytecode bytecode, Runtime runtime, VmState state) {
                 break;
             }
 
+            case OP_ASSUME_BEGIN: {
+                if ((size_t)instr->operand >= bytecode->name_count) {
+                    return VM_ERR_BAD_OPERAND;
+                }
+                if (!state->last_loaded_valid) {
+                    return VM_ERR_BAD_OPERAND;
+                }
+                runtime_assume_begin(runtime, bytecode->names[instr->operand],
+                                     state->last_loaded);
+                break;
+            }
+
+            case OP_ASSUME_END: {
+                if ((size_t)instr->operand >= bytecode->name_count) {
+                    return VM_ERR_BAD_OPERAND;
+                }
+                runtime_assume_end(runtime, bytecode->names[instr->operand]);
+                break;
+            }
+
             case OP_PRINT: {
                 if ((size_t)instr->operand >= bytecode->pool_count) {
                     return VM_ERR_BAD_OPERAND;
@@ -151,6 +175,7 @@ int vm_run(Bytecode bytecode, Runtime runtime) {
 
     struct VmState state = {
         .acc_valid    = false,
+        .last_loaded_valid = false,
         .store_target = NULL,
         .pc           = 0,
     };

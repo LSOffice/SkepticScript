@@ -37,6 +37,10 @@ void runtime_destroy(Runtime runtime);
 Value runtime_load(Runtime runtime, const char *name);
 void runtime_store(Runtime runtime, const char *name, Value value);
 
+// begin and end stable assumed values within local assume scopes
+void runtime_assume_begin(Runtime runtime, const char *name, Value value);
+void runtime_assume_end(Runtime runtime, const char *name);
+
 // simple functions on the wrapped values for now.
 // NOTE: CONSIDER APPLYING MUTATION LOGIC HERE
 bool runtime_equal(Value left, Value right);

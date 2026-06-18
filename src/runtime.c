@@ -9,9 +9,17 @@
 #include <assert.h>
 
 // SECTION ONE: RUNTIME AND VALUE BASIC INTERACTION
-// runtime struct: really just a dynamically resizing array
+struct RuntimeAssumption {
+    char *name;
+    Value value;
+    struct RuntimeAssumption *previous;
+};
+typedef struct RuntimeAssumption *RuntimeAssumption;
+
+// runtime struct: stores variables and active stable assume scopes
 struct Runtime {
     bintreeroot vartree;
+    RuntimeAssumption assumptions;
     size_t count;
     size_t capacity;
     uint32_t rng_state;
@@ -57,6 +65,42 @@ static void runtime_destroy_value(Value value)
     if (value.kind == VALUE_KIND_STRING) {
         free(value.as.string);
     }
+}
+
+// freeing assumption stack helper
+static void runtime_destroy_assumptions(Runtime runtime)
+{
+    RuntimeAssumption current = runtime->assumptions;
+
+    while (current != NULL) {
+        RuntimeAssumption previous = current->previous;
+
+        free(current->name);
+        runtime_destroy_value(current->value);
+        free(current);
+
+        current = previous;
+    }
+
+    runtime->assumptions = NULL;
+}
+
+// find the innermost active assumption for a name
+static RuntimeAssumption runtime_find_assumption(Runtime runtime,
+                                                 const char *name)
+{
+    RuntimeAssumption current;
+
+    assert(runtime != NULL && name != NULL);
+
+    for (current = runtime->assumptions; current != NULL;
+         current = current->previous) {
+        if (strcmp(current->name, name) == 0) {
+            return current;
+        }
+    }
+
+    return NULL;
 }
 
 
@@ -231,6 +275,8 @@ void runtime_destroy(Runtime runtime)
         return;
     }
 
+    runtime_destroy_assumptions(runtime);
+
     // free variable structure, whatever it may be
     runtime_free_vars(runtime);
 
@@ -241,6 +287,15 @@ void runtime_destroy(Runtime runtime)
 // variable access
 Value runtime_load(Runtime runtime, const char *name)
 {
+    RuntimeAssumption assumption;
+
+    assert(runtime != NULL && name != NULL);
+
+    assumption = runtime_find_assumption(runtime, name);
+    if (assumption != NULL) {
+        return assumption->value;
+    }
+
     // runtime and name assertions are done in helper
     RuntimeVariable variable = runtime_find_variable(runtime, name);
 
@@ -261,6 +316,10 @@ void runtime_store(Runtime runtime, const char *name, Value value)
     Value stored_value;
 
     assert(runtime != NULL && name != NULL);
+
+    if (runtime_find_assumption(runtime, name) != NULL) {
+        return;
+    }
 
     // malloc if necessary
     stored_value = runtime_copy_value(value);
@@ -294,6 +353,66 @@ void runtime_store(Runtime runtime, const char *name, Value value)
     }
 
     runtime->count++;
+}
+
+// begin an assume scope by copying the value that passed the condition
+void runtime_assume_begin(Runtime runtime, const char *name, Value value)
+{
+    RuntimeAssumption assumption;
+    Value stored_value;
+
+    assert(runtime != NULL && name != NULL);
+
+    stored_value = runtime_copy_value(value);
+    if (value.kind == VALUE_KIND_STRING && stored_value.as.string == NULL
+        && value.as.string != NULL) {
+        return;
+    }
+
+    assumption = malloc(sizeof(*assumption));
+    if (assumption == NULL) {
+        runtime_destroy_value(stored_value);
+        return;
+    }
+
+    assumption->name = runtime_strdup(name);
+    if (assumption->name == NULL) {
+        runtime_destroy_value(stored_value);
+        free(assumption);
+        return;
+    }
+
+    assumption->value = stored_value;
+    assumption->previous = runtime->assumptions;
+    runtime->assumptions = assumption;
+}
+
+// end the innermost matching assume scope
+void runtime_assume_end(Runtime runtime, const char *name)
+{
+    RuntimeAssumption current;
+    RuntimeAssumption previous = NULL;
+
+    assert(runtime != NULL && name != NULL);
+
+    current = runtime->assumptions;
+    while (current != NULL) {
+        if (strcmp(current->name, name) == 0) {
+            if (previous == NULL) {
+                runtime->assumptions = current->previous;
+            } else {
+                previous->previous = current->previous;
+            }
+
+            free(current->name);
+            runtime_destroy_value(current->value);
+            free(current);
+            return;
+        }
+
+        previous = current;
+        current = current->previous;
+    }
 }
 
 // equality check

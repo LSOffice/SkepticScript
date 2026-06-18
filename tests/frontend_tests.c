@@ -511,13 +511,15 @@ static bool test_compiler_compiles_assume_statements(void) {
     bytecode = compiler_compile(program);
 
     CHECK(bytecode != NULL);
-    CHECK(bytecode->instruction_count == 5);
+    CHECK(bytecode->instruction_count == 7);
     CHECK(bytecode->instructions[0]->op == OP_LOAD);
     CHECK(bytecode->instructions[1]->op == OP_EQ);
     CHECK(bytecode->instructions[2]->op == OP_JUMP_FALSE);
-    CHECK(bytecode->instructions[2]->operand == 4);
-    CHECK(bytecode->instructions[3]->op == OP_PRINT);
-    CHECK(bytecode->instructions[4]->op == OP_HALT);
+    CHECK(bytecode->instructions[2]->operand == 6);
+    CHECK(bytecode->instructions[3]->op == OP_ASSUME_BEGIN);
+    CHECK(bytecode->instructions[4]->op == OP_PRINT);
+    CHECK(bytecode->instructions[5]->op == OP_ASSUME_END);
+    CHECK(bytecode->instructions[6]->op == OP_HALT);
     CHECK(strcmp(bytecode->names[0], "key") == 0);
     CHECK(strcmp(bytecode->pool[0]->as.str_val, "alive") == 0);
 

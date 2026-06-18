@@ -222,8 +222,8 @@ static int compiler_add_print_message(Compiler compiler, AstPrintStmt print) {
     return compiler_add_constant(compiler, constant);
 }
 
-// Emits LOAD and EQ for an equality condition
-static void compiler_compile_condition(Compiler compiler,
+// Emits LOAD and EQ for an equality condition and returns the name index
+static int compiler_compile_condition(Compiler compiler,
                                        AstCondition condition) {
     int name_index;
     int value_index;
@@ -234,6 +234,8 @@ static void compiler_compile_condition(Compiler compiler,
 
     compiler_emit(compiler, OP_LOAD, name_index);
     compiler_emit(compiler, OP_EQ, value_index);
+
+    return name_index;
 }
 
 // Emits all statements in a block body
@@ -285,15 +287,18 @@ static bool compiler_compile_if(Compiler compiler, AstIfStmt if_stmt) {
 static bool compiler_compile_assume(Compiler compiler,
                                     AstAssumeStmt assume_stmt) {
     size_t jump_index;
+    int name_index;
 
-    compiler_compile_condition(compiler, assume_stmt->condition);
+    name_index = compiler_compile_condition(compiler, assume_stmt->condition);
     jump_index = compiler_emit(compiler, OP_JUMP_FALSE, 0);
+    compiler_emit(compiler, OP_ASSUME_BEGIN, name_index);
 
     if (!compiler_compile_block(compiler, assume_stmt->body,
                                 assume_stmt->body_count)) {
         return false;
     }
 
+    compiler_emit(compiler, OP_ASSUME_END, name_index);
     compiler_patch_jump(compiler, jump_index,
                         compiler->bytecode->instruction_count);
     return !compiler->had_error;

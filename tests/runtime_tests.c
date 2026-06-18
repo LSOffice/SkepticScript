@@ -151,6 +151,49 @@ static bool test_load_eventually_applies_boolean_mutation(void)
     return true;
 }
 
+// Checks that assume scopes return a stable value without mutation
+static bool test_assume_scope_stabilises_loads(void)
+{
+    Runtime runtime = runtime_create();
+
+    CHECK(runtime != NULL);
+
+    runtime_store(runtime, "count", int_value(100));
+    runtime_assume_begin(runtime, "count", int_value(100));
+
+    for (int i = 0; i < 20000; i++) {
+        Value loaded = runtime_load(runtime, "count");
+
+        CHECK(loaded.kind == VALUE_KIND_INT);
+        CHECK(loaded.as.integer == 100);
+    }
+
+    runtime_assume_end(runtime, "count");
+    runtime_destroy(runtime);
+    return true;
+}
+
+// Checks that stores cannot modify variables inside assume scopes
+static bool test_assume_scope_rejects_stores(void)
+{
+    Runtime runtime = runtime_create();
+    Value loaded;
+
+    CHECK(runtime != NULL);
+
+    runtime_store(runtime, "alive", bool_value(VALUE_TRUE));
+    runtime_assume_begin(runtime, "alive", bool_value(VALUE_TRUE));
+    runtime_store(runtime, "alive", bool_value(VALUE_FALSE));
+
+    loaded = runtime_load(runtime, "alive");
+    CHECK(loaded.kind == VALUE_KIND_BOOL);
+    CHECK(loaded.as.boolean == VALUE_TRUE);
+
+    runtime_assume_end(runtime, "alive");
+    runtime_destroy(runtime);
+    return true;
+}
+
 // Runs runtime tests through the shared pass/fail counter
 int main(void)
 {
@@ -167,6 +210,10 @@ int main(void)
                     test_store_copies_string_values);
     test_runner_run(&runner, "load_eventually_applies_boolean_mutation",
                     test_load_eventually_applies_boolean_mutation);
+    test_runner_run(&runner, "assume_scope_stabilises_loads",
+                    test_assume_scope_stabilises_loads);
+    test_runner_run(&runner, "assume_scope_rejects_stores",
+                    test_assume_scope_rejects_stores);
 
     return test_runner_finish(&runner);
 }
