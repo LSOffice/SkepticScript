@@ -1,4 +1,5 @@
 #include "ast.h"
+#include "compiler.h"
 #include "lexer.h"
 #include "parser.h"
 #include "test_runner.h"
@@ -28,6 +29,22 @@ static bool source_slice_equals(const char *start, size_t length,
 
     return start != NULL && length == expected_length &&
            strncmp(start, expected, length) == 0;
+}
+
+// Parses source text into an AST program for compiler tests
+static AstProgram parse_source(const char *source) {
+    TokenArray tokens = lexer_tokenise(source);
+    struct ParserError error;
+    AstProgram program;
+
+    if (tokens == NULL) {
+        return NULL;
+    }
+
+    program = parser_parse(tokens, &error);
+    token_array_destroy(tokens);
+
+    return program;
 }
 
 // Checks that the lexer recognises all v0.1 keywords and literal tokens
@@ -412,6 +429,133 @@ static bool test_parser_rejects_identifier_condition_values(void) {
     return true;
 }
 
+// Checks that variable declarations compile into store instructions
+static bool test_compiler_compiles_variable_declarations(void) {
+    AstProgram program = parse_source("let alive = true");
+    Bytecode bytecode;
+
+    CHECK(program != NULL);
+
+    bytecode = compiler_compile(program);
+
+    CHECK(bytecode != NULL);
+    CHECK(bytecode->instruction_count == 3);
+    CHECK(bytecode->instructions[0]->op == OP_STORE_TARGET);
+    CHECK(bytecode->instructions[1]->op == OP_STORE_CONST);
+    CHECK(bytecode->instructions[2]->op == OP_HALT);
+    CHECK(strcmp(bytecode->names[0], "alive") == 0);
+    CHECK(bytecode->pool[0]->kind == CONST_BOOL);
+    CHECK(bytecode->pool[0]->as.bool_val);
+
+    bytecode_destroy(bytecode);
+    ast_free_program(program);
+    return true;
+}
+
+// Checks that print statements compile into PRINT instructions
+static bool test_compiler_compiles_print_statements(void) {
+    AstProgram program = parse_source("print(\"alive\")");
+    Bytecode bytecode;
+
+    CHECK(program != NULL);
+
+    bytecode = compiler_compile(program);
+
+    CHECK(bytecode != NULL);
+    CHECK(bytecode->instruction_count == 2);
+    CHECK(bytecode->instructions[0]->op == OP_PRINT);
+    CHECK(bytecode->instructions[1]->op == OP_HALT);
+    CHECK(bytecode->pool[0]->kind == CONST_STRING);
+    CHECK(strcmp(bytecode->pool[0]->as.str_val, "alive") == 0);
+
+    bytecode_destroy(bytecode);
+    ast_free_program(program);
+    return true;
+}
+
+// Checks that if statements compile as LOAD, EQ, false jump, body
+static bool test_compiler_compiles_if_statements(void) {
+    AstProgram program =
+        parse_source("if (alive == true) { print(\"alive\") }");
+    Bytecode bytecode;
+
+    CHECK(program != NULL);
+
+    bytecode = compiler_compile(program);
+
+    CHECK(bytecode != NULL);
+    CHECK(bytecode->instruction_count == 5);
+    CHECK(bytecode->instructions[0]->op == OP_LOAD);
+    CHECK(bytecode->instructions[1]->op == OP_EQ);
+    CHECK(bytecode->instructions[2]->op == OP_JUMP_FALSE);
+    CHECK(bytecode->instructions[2]->operand == 4);
+    CHECK(bytecode->instructions[3]->op == OP_PRINT);
+    CHECK(bytecode->instructions[4]->op == OP_HALT);
+    CHECK(strcmp(bytecode->names[0], "alive") == 0);
+    CHECK(bytecode->pool[0]->kind == CONST_BOOL);
+    CHECK(bytecode->pool[1]->kind == CONST_STRING);
+
+    bytecode_destroy(bytecode);
+    ast_free_program(program);
+    return true;
+}
+
+// Checks that assume statements use condition checks and false jumps
+static bool test_compiler_compiles_assume_statements(void) {
+    AstProgram program =
+        parse_source("assume (key == \"alive\") { print(\"stable\") }");
+    Bytecode bytecode;
+
+    CHECK(program != NULL);
+
+    bytecode = compiler_compile(program);
+
+    CHECK(bytecode != NULL);
+    CHECK(bytecode->instruction_count == 5);
+    CHECK(bytecode->instructions[0]->op == OP_LOAD);
+    CHECK(bytecode->instructions[1]->op == OP_EQ);
+    CHECK(bytecode->instructions[2]->op == OP_JUMP_FALSE);
+    CHECK(bytecode->instructions[2]->operand == 4);
+    CHECK(bytecode->instructions[3]->op == OP_PRINT);
+    CHECK(bytecode->instructions[4]->op == OP_HALT);
+    CHECK(strcmp(bytecode->names[0], "key") == 0);
+    CHECK(strcmp(bytecode->pool[0]->as.str_val, "alive") == 0);
+
+    bytecode_destroy(bytecode);
+    ast_free_program(program);
+    return true;
+}
+
+// Checks that until statements compile as loop condition, body, back jump
+static bool test_compiler_compiles_until_statements(void) {
+    AstProgram program =
+        parse_source("until (count == 100) { let count = 100 }");
+    Bytecode bytecode;
+
+    CHECK(program != NULL);
+
+    bytecode = compiler_compile(program);
+
+    CHECK(bytecode != NULL);
+    CHECK(bytecode->instruction_count == 7);
+    CHECK(bytecode->instructions[0]->op == OP_LOAD);
+    CHECK(bytecode->instructions[1]->op == OP_EQ);
+    CHECK(bytecode->instructions[2]->op == OP_JUMP_TRUE);
+    CHECK(bytecode->instructions[2]->operand == 6);
+    CHECK(bytecode->instructions[3]->op == OP_STORE_TARGET);
+    CHECK(bytecode->instructions[4]->op == OP_STORE_CONST);
+    CHECK(bytecode->instructions[5]->op == OP_JUMP);
+    CHECK(bytecode->instructions[5]->operand == 0);
+    CHECK(bytecode->instructions[6]->op == OP_HALT);
+    CHECK(strcmp(bytecode->names[0], "count") == 0);
+    CHECK(bytecode->pool[0]->kind == CONST_INT);
+    CHECK(bytecode->pool[0]->as.int_val == 100);
+
+    bytecode_destroy(bytecode);
+    ast_free_program(program);
+    return true;
+}
+
 // Checks that missing closing braces are reported cleanly
 static bool test_parser_reports_unclosed_blocks(void) {
     TokenArray tokens = lexer_tokenise("if (alive == true) { print(\"alive\")");
@@ -475,6 +619,16 @@ int main(void) {
                     test_parser_rejects_assignment_in_condition);
     test_runner_run(&runner, "parser_rejects_identifier_condition_values",
                     test_parser_rejects_identifier_condition_values);
+    test_runner_run(&runner, "compiler_compiles_variable_declarations",
+                    test_compiler_compiles_variable_declarations);
+    test_runner_run(&runner, "compiler_compiles_print_statements",
+                    test_compiler_compiles_print_statements);
+    test_runner_run(&runner, "compiler_compiles_if_statements",
+                    test_compiler_compiles_if_statements);
+    test_runner_run(&runner, "compiler_compiles_assume_statements",
+                    test_compiler_compiles_assume_statements);
+    test_runner_run(&runner, "compiler_compiles_until_statements",
+                    test_compiler_compiles_until_statements);
     test_runner_run(&runner, "parser_reports_unclosed_blocks",
                     test_parser_reports_unclosed_blocks);
     test_runner_run(&runner, "parser_reports_null_input",
