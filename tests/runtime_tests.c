@@ -1,9 +1,17 @@
-#include "../include/runtime.h"
+#include "runtime.h"
+#include "test_runner.h"
 
-#include <assert.h>
-#include <stdio.h>
+#include <stdbool.h>
 #include <string.h>
 
+#define CHECK(condition) \
+    do { \
+        if (!(condition)) { \
+            return false; \
+        } \
+    } while (0)
+
+// Builds a boolean runtime value for tests
 static Value bool_value(BoolValue value)
 {
     Value result;
@@ -13,6 +21,7 @@ static Value bool_value(BoolValue value)
     return result;
 }
 
+// Builds an integer runtime value for tests
 static Value int_value(int value)
 {
     Value result;
@@ -22,6 +31,7 @@ static Value int_value(int value)
     return result;
 }
 
+// Builds a string runtime value for tests
 static Value string_value(char *value)
 {
     Value result;
@@ -31,113 +41,132 @@ static Value string_value(char *value)
     return result;
 }
 
-static void test_runtime_equal_compares_representations(void)
+// Checks that equality compares current value representations
+static bool test_runtime_equal_compares_representations(void)
 {
-    assert(runtime_equal(bool_value(VALUE_TRUE), bool_value(VALUE_TRUE)));
-    assert(!runtime_equal(bool_value(VALUE_TRUE), bool_value(VALUE_FALSE)));
-    assert(runtime_equal(int_value(42), int_value(42)));
-    assert(!runtime_equal(int_value(42), int_value(41)));
-    assert(runtime_equal(string_value("alive"), string_value("alive")));
-    assert(!runtime_equal(string_value("alive"), string_value("laive")));
-    assert(!runtime_equal(int_value(1), string_value("1")));
+    CHECK(runtime_equal(bool_value(VALUE_TRUE), bool_value(VALUE_TRUE)));
+    CHECK(!runtime_equal(bool_value(VALUE_TRUE), bool_value(VALUE_FALSE)));
+    CHECK(runtime_equal(int_value(42), int_value(42)));
+    CHECK(!runtime_equal(int_value(42), int_value(41)));
+    CHECK(runtime_equal(string_value("alive"), string_value("alive")));
+    CHECK(!runtime_equal(string_value("alive"), string_value("laive")));
+    CHECK(!runtime_equal(int_value(1), string_value("1")));
+
+    return true;
 }
 
-static void test_store_and_load_round_trips_values(void)
+// Checks that stored runtime values can be loaded back by name
+static bool test_store_and_load_round_trips_values(void)
 {
     Runtime runtime = runtime_create();
     Value loaded;
 
-    assert(runtime != NULL);
+    CHECK(runtime != NULL);
 
     runtime_store(runtime, "alive", bool_value(VALUE_TRUE));
     loaded = runtime_load(runtime, "alive");
-    assert(loaded.kind == VALUE_KIND_BOOL);
+    CHECK(loaded.kind == VALUE_KIND_BOOL);
 
     runtime_store(runtime, "count", int_value(100));
     loaded = runtime_load(runtime, "count");
-    assert(loaded.kind == VALUE_KIND_INT);
-    assert(loaded.as.integer >= 93);
-    assert(loaded.as.integer <= 107);
+    CHECK(loaded.kind == VALUE_KIND_INT);
+    CHECK(loaded.as.integer >= 93);
+    CHECK(loaded.as.integer <= 107);
 
     runtime_store(runtime, "key", string_value("alive"));
     loaded = runtime_load(runtime, "key");
-    assert(loaded.kind == VALUE_KIND_STRING);
-    assert(loaded.as.string != NULL);
-    assert(strlen(loaded.as.string) == strlen("alive"));
+    CHECK(loaded.kind == VALUE_KIND_STRING);
+    CHECK(loaded.as.string != NULL);
+    CHECK(strlen(loaded.as.string) == strlen("alive"));
 
     runtime_destroy(runtime);
+    return true;
 }
 
-static void test_store_replaces_existing_value(void)
+// Checks that later stores replace earlier values for the same name
+static bool test_store_replaces_existing_value(void)
 {
     Runtime runtime = runtime_create();
     Value loaded;
 
-    assert(runtime != NULL);
+    CHECK(runtime != NULL);
 
     runtime_store(runtime, "answer", int_value(41));
     runtime_store(runtime, "answer", int_value(42));
     loaded = runtime_load(runtime, "answer");
 
-    assert(loaded.kind == VALUE_KIND_INT);
-    assert(loaded.as.integer >= 40);
-    assert(loaded.as.integer <= 44);
+    CHECK(loaded.kind == VALUE_KIND_INT);
+    CHECK(loaded.as.integer >= 40);
+    CHECK(loaded.as.integer <= 44);
 
     runtime_destroy(runtime);
+    return true;
 }
 
-static void test_store_copies_string_values(void)
+// Checks that runtime_store copies string inputs instead of aliasing them
+static bool test_store_copies_string_values(void)
 {
     Runtime runtime = runtime_create();
     char text[] = "alive";
     Value loaded;
 
-    assert(runtime != NULL);
+    CHECK(runtime != NULL);
 
     runtime_store(runtime, "key", string_value(text));
     text[0] = 'x';
 
     loaded = runtime_load(runtime, "key");
-    assert(loaded.kind == VALUE_KIND_STRING);
-    assert(loaded.as.string != NULL);
-    assert(strlen(loaded.as.string) == strlen("alive"));
-    assert(loaded.as.string[0] != 'x');
+    CHECK(loaded.kind == VALUE_KIND_STRING);
+    CHECK(loaded.as.string != NULL);
+    CHECK(strlen(loaded.as.string) == strlen("alive"));
+    CHECK(loaded.as.string[0] != 'x');
 
     runtime_destroy(runtime);
+    return true;
 }
 
-static void test_load_eventually_applies_boolean_mutation(void)
+// Checks that repeated loads eventually trigger boolean mutation
+static bool test_load_eventually_applies_boolean_mutation(void)
 {
     Runtime runtime = runtime_create();
     int i;
     bool saw_false = false;
 
-    assert(runtime != NULL);
+    CHECK(runtime != NULL);
 
     runtime_store(runtime, "alive", bool_value(VALUE_TRUE));
 
     for (i = 0; i < 20000; i++) {
         Value loaded = runtime_load(runtime, "alive");
 
-        assert(loaded.kind == VALUE_KIND_BOOL);
+        CHECK(loaded.kind == VALUE_KIND_BOOL);
         if (loaded.as.boolean == VALUE_FALSE) {
             saw_false = true;
             break;
         }
     }
 
-    assert(saw_false);
     runtime_destroy(runtime);
+    CHECK(saw_false);
+    return true;
 }
 
+// Runs runtime tests through the shared pass/fail counter
 int main(void)
 {
-    test_runtime_equal_compares_representations();
-    test_store_and_load_round_trips_values();
-    test_store_replaces_existing_value();
-    test_store_copies_string_values();
-    test_load_eventually_applies_boolean_mutation();
+    struct TestRunner runner;
 
-    puts("runtime_tests: ok");
-    return 0;
+    test_runner_init(&runner, "runtime_tests");
+    test_runner_run(&runner, "runtime_equal_compares_representations",
+                    test_runtime_equal_compares_representations);
+    test_runner_run(&runner, "store_and_load_round_trips_values",
+                    test_store_and_load_round_trips_values);
+    test_runner_run(&runner, "store_replaces_existing_value",
+                    test_store_replaces_existing_value);
+    test_runner_run(&runner, "store_copies_string_values",
+                    test_store_copies_string_values);
+    test_runner_run(&runner, "load_eventually_applies_boolean_mutation",
+                    test_load_eventually_applies_boolean_mutation);
+
+    return test_runner_finish(&runner);
 }
