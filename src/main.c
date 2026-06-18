@@ -56,14 +56,16 @@ int main(int argc, char **argv) {
         return EXIT_FAILURE;
     }
 
-    AstProgram program = parser_parse(tokens);
+    struct ParserError error = {0};
+    AstProgram program = parser_parse(tokens, &error);
     if (program == NULL) {
+        fprintf(stderr, "skeptic: parse error: %s\n", error.message);
         token_array_destroy(tokens);
         free(source);
         return EXIT_FAILURE;
     }
 
-    Bytecode *bytecode = compiler_compile(program);
+    Bytecode bytecode = compiler_compile(program);
     if (bytecode == NULL) {
         ast_free_program(program);
         token_array_destroy(tokens);
@@ -71,9 +73,9 @@ int main(int argc, char **argv) {
         return EXIT_FAILURE;
     }
 
-    Runtime *runtime = runtime_create();
+    Runtime runtime = runtime_create();
     if (runtime == NULL) {
-        bytecode_free(bytecode);
+        bytecode_destroy(bytecode);
         ast_free_program(program);
         token_array_destroy(tokens);
         free(source);
@@ -83,7 +85,7 @@ int main(int argc, char **argv) {
     int result = vm_run(bytecode, runtime);
 
     runtime_destroy(runtime);
-    bytecode_free(bytecode);
+    bytecode_destroy(bytecode);
     ast_free_program(program);
     token_array_destroy(tokens);
     free(source);
