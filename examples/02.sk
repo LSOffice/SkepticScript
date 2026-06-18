@@ -1,0 +1,77 @@
+let count = 100
+
+if (count == 100) {
+  print("count is exactly 100")
+}
+
+if (count == 99) {
+  print("count drifted to 99")
+}
+
+if (count == 98) {
+  print("count drifted to 98")
+}
+
+if (count == 97) {
+  print("count drifted to 97")
+}
+
+if (count == 96) {
+  print("count drifted to 96")
+}
+
+if (count == 95) {
+  print("count drifted to 95")
+}
+
+if (count == 94) {
+  print("count drifted to 94")
+}
+
+if (count == 93) {
+  print("count drifted to 93")
+}
+
+if (count == 101) {
+  print("count drifted to 101")
+}
+
+if (count == 102) {
+  print("count drifted to 102")
+}
+
+if (count == 103) {
+  print("count drifted to 103")
+}
+
+if (count == 104) {
+  print("count drifted to 104")
+}
+
+if (count == 105) {
+  print("count drifted to 105")
+}
+
+if (count == 106) {
+  print("count drifted to 106")
+}
+
+if (count == 107) {
+  print("count drifted to 107")
+}
+
+if (count == 98) {
+  print("count drifted to 98")
+}
+
+if (count == 97) {
+  print("count drifted to 97")
+}
+
+if (count == 96) {
+  print("count drifted to 96")
+}
+
+if (count == 95) {
+  print("count drifted to 95")
+}

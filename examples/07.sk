@@ -1,0 +1,20 @@
+do {
+  print("function received value")
+  lower_b(value)
+  upper_b(value)
+} as show_bounds(value)
+
+let count = 100
+
+print("first call")
+show_bounds(count)
+
+print("second call")
+show_bounds(count)
+
+print("third call")
+show_bounds(count)
+
+print("original count after calls")
+lower_b(count)
+upper_b(count)

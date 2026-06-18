@@ -1,0 +1,9 @@
+let weight = 39.42
+
+if (weight == 39.42) {
+  print("weight matches 39.42")
+}
+
+assume (weight == 39.42) {
+  print("weight is stable inside assume")
+}

@@ -1,0 +1,10 @@
+let alive = true
+
+assume (alive == true) {
+  let alive = false
+  print("alive stayed stable inside assume")
+}
+
+if (alive == true) {
+  print("alive is still true after assume")
+}

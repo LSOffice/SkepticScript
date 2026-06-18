@@ -1,0 +1,9 @@
+do {
+  print("checking count bounds")
+  lower_b(value)
+  upper_b(value)
+} as show_bounds(value)
+
+let count = 100
+
+show_bounds(count)
