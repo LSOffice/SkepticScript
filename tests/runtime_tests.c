@@ -1,4 +1,4 @@
-#include "../src/runtime.h"
+#include "../include/runtime.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -44,7 +44,7 @@ static void test_runtime_equal_compares_representations(void)
 
 static void test_store_and_load_round_trips_values(void)
 {
-    Runtime *runtime = runtime_create();
+    Runtime runtime = runtime_create();
     Value loaded;
 
     assert(runtime != NULL);
@@ -70,7 +70,7 @@ static void test_store_and_load_round_trips_values(void)
 
 static void test_store_replaces_existing_value(void)
 {
-    Runtime *runtime = runtime_create();
+    Runtime runtime = runtime_create();
     Value loaded;
 
     assert(runtime != NULL);
@@ -88,7 +88,7 @@ static void test_store_replaces_existing_value(void)
 
 static void test_store_copies_string_values(void)
 {
-    Runtime *runtime = runtime_create();
+    Runtime runtime = runtime_create();
     char text[] = "alive";
     Value loaded;
 
@@ -108,7 +108,7 @@ static void test_store_copies_string_values(void)
 
 static void test_load_eventually_applies_boolean_mutation(void)
 {
-    Runtime *runtime = runtime_create();
+    Runtime runtime = runtime_create();
     int i;
     bool saw_false = false;
 
