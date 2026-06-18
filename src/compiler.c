@@ -7,6 +7,13 @@ typedef struct Compiler *Compiler;
 
 struct Compiler {
     Bytecode bytecode;
+    char **function_names;
+    size_t *function_addresses;
+    AstFunctionDecl *function_decls;
+    size_t function_count;
+    size_t function_name_capacity;
+    size_t function_address_capacity;
+    size_t function_decl_capacity;
     bool had_error;
 };
 
@@ -54,6 +61,106 @@ static bool compiler_grow_array(void ***items, size_t *capacity,
     *items = new_items;
     *capacity = new_capacity;
     return true;
+}
+
+// Grows a size_t array to hold at least one more item
+static bool compiler_grow_size_array(size_t **items, size_t *capacity,
+                                     size_t item_count) {
+    size_t new_capacity;
+    size_t *new_items;
+
+    if (items == NULL || capacity == NULL) {
+        return false;
+    }
+
+    if (item_count < *capacity) {
+        return true;
+    }
+
+    new_capacity = *capacity < 8 ? 8 : *capacity * 2;
+    new_items = realloc(*items, new_capacity * sizeof(*new_items));
+    if (new_items == NULL) {
+        return false;
+    }
+
+    *items = new_items;
+    *capacity = new_capacity;
+    return true;
+}
+
+// Finds a registered function by source-slice name
+static int compiler_find_function(Compiler compiler, const char *start,
+                                  size_t length) {
+    if (compiler == NULL || start == NULL) {
+        return -1;
+    }
+
+    for (size_t i = 0; i < compiler->function_count; i++) {
+        if (strlen(compiler->function_names[i]) == length &&
+            strncmp(compiler->function_names[i], start, length) == 0) {
+            return (int)i;
+        }
+    }
+
+    return -1;
+}
+
+// Registers a top-level function name before bodies are compiled
+static bool compiler_register_function(Compiler compiler,
+                                       AstFunctionDecl function_decl) {
+    char *name;
+
+    if (compiler == NULL || function_decl == NULL ||
+        function_decl->name_start == NULL) {
+        return false;
+    }
+
+    if (compiler_find_function(compiler, function_decl->name_start,
+                               function_decl->name_length) >= 0) {
+        compiler->had_error = true;
+        return false;
+    }
+
+    if (!compiler_grow_array((void ***)&compiler->function_names,
+                             &compiler->function_name_capacity,
+                             compiler->function_count) ||
+        !compiler_grow_size_array(&compiler->function_addresses,
+                                  &compiler->function_address_capacity,
+                                  compiler->function_count) ||
+        !compiler_grow_array((void ***)&compiler->function_decls,
+                             &compiler->function_decl_capacity,
+                             compiler->function_count)) {
+        compiler->had_error = true;
+        return false;
+    }
+
+    name = compiler_copy_slice(function_decl->name_start,
+                               function_decl->name_length);
+    if (name == NULL) {
+        compiler->had_error = true;
+        return false;
+    }
+
+    compiler->function_names[compiler->function_count] = name;
+    compiler->function_addresses[compiler->function_count] = 0;
+    compiler->function_decls[compiler->function_count] = function_decl;
+    compiler->function_count++;
+    return true;
+}
+
+// Frees the compiler-owned function name table
+static void compiler_free_functions(Compiler compiler) {
+    if (compiler == NULL) {
+        return;
+    }
+
+    for (size_t i = 0; i < compiler->function_count; i++) {
+        free(compiler->function_names[i]);
+    }
+
+    free(compiler->function_names);
+    free(compiler->function_addresses);
+    free(compiler->function_decls);
 }
 
 // Emits one instruction and returns its bytecode index
@@ -338,6 +445,84 @@ static bool compiler_compile_print(Compiler compiler, AstPrintStmt print) {
     return !compiler->had_error;
 }
 
+// Compiles a function call by jumping to the registered function body
+static bool compiler_compile_function_call(Compiler compiler,
+                                           AstFunctionCall function_call) {
+    int function_index;
+    AstFunctionDecl function_decl;
+
+    function_index =
+        compiler_find_function(compiler, function_call->name_start,
+                               function_call->name_length);
+    if (function_index < 0) {
+        compiler->had_error = true;
+        return false;
+    }
+
+    function_decl = compiler->function_decls[function_index];
+    if (function_call->arg_count != function_decl->param_count) {
+        compiler->had_error = true;
+        return false;
+    }
+
+    for (size_t i = 0; i < function_call->arg_count; i++) {
+        int arg_index =
+            compiler_add_name(compiler, function_call->arg_starts[i],
+                              function_call->arg_lengths[i]);
+        int param_index =
+            compiler_add_name(compiler, function_decl->param_starts[i],
+                              function_decl->param_lengths[i]);
+
+        compiler_emit(compiler, OP_LOAD, arg_index);
+        compiler_emit(compiler, OP_STORE_TARGET, param_index);
+        compiler_emit(compiler, OP_STORE_ACC, 0);
+    }
+
+    compiler_emit(compiler, OP_CALL, -function_index - 1);
+    return !compiler->had_error;
+}
+
+// Compiles lower_b and upper_b builtin calls as bound-print instructions
+static bool compiler_compile_bound_call(Compiler compiler,
+                                        AstBoundCall bound_call) {
+    int name_index;
+
+    name_index = compiler_add_name(compiler, bound_call->name_start,
+                                   bound_call->name_length);
+
+    compiler_emit(compiler,
+                  bound_call->kind == AST_BOUND_LOWER
+                      ? OP_PRINT_LOWER_BOUND
+                      : OP_PRINT_UPPER_BOUND,
+                  name_index);
+    return !compiler->had_error;
+}
+
+// Compiles a function body and records its bytecode address
+static bool compiler_compile_function_decl(Compiler compiler,
+                                           AstFunctionDecl function_decl) {
+    int function_index;
+
+    function_index =
+        compiler_find_function(compiler, function_decl->name_start,
+                               function_decl->name_length);
+    if (function_index < 0) {
+        compiler->had_error = true;
+        return false;
+    }
+
+    compiler->function_addresses[function_index] =
+        compiler->bytecode->instruction_count;
+
+    if (!compiler_compile_block(compiler, function_decl->body,
+                                function_decl->body_count)) {
+        return false;
+    }
+
+    compiler_emit(compiler, OP_RETURN, 0);
+    return !compiler->had_error;
+}
+
 // Dispatches compilation by AST statement type
 static bool compiler_compile_statement(Compiler compiler, AstStmt statement) {
     if (compiler == NULL || statement == NULL) {
@@ -356,11 +541,85 @@ static bool compiler_compile_statement(Compiler compiler, AstStmt statement) {
         case AST_STMT_UNTIL:
             return compiler_compile_until(compiler,
                                           statement->as.until_stmt);
+        case AST_STMT_FUNCTION_DECL:
+            return true;
+        case AST_STMT_FUNCTION_CALL:
+            return compiler_compile_function_call(
+                compiler, statement->as.function_call);
+        case AST_STMT_BOUND_CALL:
+            return compiler_compile_bound_call(compiler,
+                                               statement->as.bound_call);
         case AST_STMT_PRINT:
             return compiler_compile_print(compiler, statement->as.print_stmt);
     }
 
     return false;
+}
+
+// Registers top-level function declarations before code generation
+static bool compiler_register_functions(Compiler compiler,
+                                        AstProgram program) {
+    for (size_t i = 0; i < program->count; i++) {
+        AstStmt statement = program->statements[i];
+
+        if (statement->type == AST_STMT_FUNCTION_DECL &&
+            !compiler_register_function(compiler,
+                                        statement->as.function_decl)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// Emits function bodies before top-level code and skips them at startup
+static bool compiler_compile_functions(Compiler compiler,
+                                       AstProgram program) {
+    size_t entry_jump;
+
+    if (compiler->function_count == 0) {
+        return true;
+    }
+
+    entry_jump = compiler_emit(compiler, OP_JUMP, 0);
+
+    for (size_t i = 0; i < program->count; i++) {
+        AstStmt statement = program->statements[i];
+
+        if (statement->type == AST_STMT_FUNCTION_DECL &&
+            !compiler_compile_function_decl(compiler,
+                                            statement->as.function_decl)) {
+            return false;
+        }
+    }
+
+    compiler_patch_jump(compiler, entry_jump,
+                        compiler->bytecode->instruction_count);
+    return !compiler->had_error;
+}
+
+// Patches deferred function call operands to concrete bytecode addresses
+static bool compiler_patch_function_calls(Compiler compiler) {
+    for (size_t i = 0; i < compiler->bytecode->instruction_count; i++) {
+        Instruction instruction = compiler->bytecode->instructions[i];
+        int function_index;
+
+        if (instruction->op != OP_CALL || instruction->operand >= 0) {
+            continue;
+        }
+
+        function_index = -instruction->operand - 1;
+        if (function_index < 0 ||
+            (size_t)function_index >= compiler->function_count) {
+            compiler->had_error = true;
+            return false;
+        }
+
+        instruction->operand =
+            (int)compiler->function_addresses[function_index];
+    }
+
+    return true;
 }
 
 Bytecode compiler_compile(AstProgram program) {
@@ -377,10 +636,31 @@ Bytecode compiler_compile(AstProgram program) {
     }
 
     compiler.bytecode = bytecode;
+    compiler.function_names = NULL;
+    compiler.function_addresses = NULL;
+    compiler.function_decls = NULL;
+    compiler.function_count = 0;
+    compiler.function_name_capacity = 0;
+    compiler.function_address_capacity = 0;
+    compiler.function_decl_capacity = 0;
     compiler.had_error = false;
+
+    if (!compiler_register_functions(&compiler, program) ||
+        !compiler_compile_functions(&compiler, program)) {
+        compiler_free_functions(&compiler);
+        bytecode_destroy(bytecode);
+        return NULL;
+    }
 
     if (!compiler_compile_block(&compiler, program->statements,
                                 program->count)) {
+        compiler_free_functions(&compiler);
+        bytecode_destroy(bytecode);
+        return NULL;
+    }
+
+    if (!compiler_patch_function_calls(&compiler)) {
+        compiler_free_functions(&compiler);
         bytecode_destroy(bytecode);
         return NULL;
     }
@@ -388,9 +668,11 @@ Bytecode compiler_compile(AstProgram program) {
     compiler_emit(&compiler, OP_HALT, 0);
 
     if (compiler.had_error) {
+        compiler_free_functions(&compiler);
         bytecode_destroy(bytecode);
         return NULL;
     }
 
+    compiler_free_functions(&compiler);
     return bytecode;
 }

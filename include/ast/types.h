@@ -16,6 +16,9 @@ typedef enum {
     AST_STMT_IF,
     AST_STMT_ASSUME,
     AST_STMT_UNTIL,
+    AST_STMT_FUNCTION_DECL,
+    AST_STMT_FUNCTION_CALL,
+    AST_STMT_BOUND_CALL,
     AST_STMT_PRINT
 } AstStmtType;
 
@@ -25,6 +28,9 @@ typedef struct AstVariableDecl *AstVariableDecl;
 typedef struct AstIfStmt *AstIfStmt;
 typedef struct AstAssumeStmt *AstAssumeStmt;
 typedef struct AstUntilStmt *AstUntilStmt;
+typedef struct AstFunctionDecl *AstFunctionDecl;
+typedef struct AstFunctionCall *AstFunctionCall;
+typedef struct AstBoundCall *AstBoundCall;
 typedef struct AstPrintStmt *AstPrintStmt;
 typedef struct AstStmt *AstStmt;
 typedef struct AstProgram *AstProgram;

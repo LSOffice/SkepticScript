@@ -51,7 +51,6 @@ static Value string_value(char *value)
     return result;
 }
 
-// Checks whether a floating-point value stays inside a bounded range
 static bool double_between(double value, double lower, double upper)
 {
     return value >= lower && value <= upper;
@@ -69,6 +68,19 @@ static bool test_runtime_equal_compares_representations(void)
     CHECK(runtime_equal(string_value("alive"), string_value("alive")));
     CHECK(!runtime_equal(string_value("alive"), string_value("laive")));
     CHECK(!runtime_equal(int_value(1), string_value("1")));
+
+    return true;
+}
+
+static bool test_runtime_integer_bounds(void)
+{
+    int lower;
+    int upper;
+
+    CHECK(runtime_integer_bounds(int_value(100), &lower, &upper));
+    CHECK(lower == 93);
+    CHECK(upper == 107);
+    CHECK(!runtime_integer_bounds(float_value(3.5), &lower, &upper));
 
     return true;
 }
@@ -174,7 +186,6 @@ static bool test_load_eventually_applies_boolean_mutation(void)
     return true;
 }
 
-// Checks that repeated loads eventually trigger float mutation
 static bool test_load_eventually_applies_float_mutation(void)
 {
     Runtime runtime = runtime_create();
@@ -251,6 +262,8 @@ int main(void)
     test_runner_init(&runner, "runtime_tests");
     test_runner_run(&runner, "runtime_equal_compares_representations",
                     test_runtime_equal_compares_representations);
+    test_runner_run(&runner, "runtime_integer_bounds",
+                    test_runtime_integer_bounds);
     test_runner_run(&runner, "store_and_load_round_trips_values",
                     test_store_and_load_round_trips_values);
     test_runner_run(&runner, "store_replaces_existing_value",

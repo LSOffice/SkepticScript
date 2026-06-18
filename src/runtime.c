@@ -474,6 +474,21 @@ void runtime_assume_end(Runtime runtime, const char *name)
     }
 }
 
+// calculate integer uncertainty bounds without changing the value
+bool runtime_integer_bounds(Value value, int *lower, int *upper)
+{
+    int epsilon;
+
+    if (lower == NULL || upper == NULL || value.kind != VALUE_KIND_INT) {
+        return false;
+    }
+
+    epsilon = runtime_integer_epsilon(value.as.integer);
+    *lower = value.as.integer - epsilon;
+    *upper = value.as.integer + epsilon;
+    return true;
+}
+
 // equality check
 bool runtime_equal(Value left, Value right)
 {
@@ -506,4 +521,12 @@ void runtime_print(Runtime runtime, const char *message)
     assert(message != NULL);
 
     puts(message);
+}
+
+// print integer item
+void runtime_print_int(Runtime runtime, int value)
+{
+    (void)runtime;
+
+    printf("%d\n", value);
 }

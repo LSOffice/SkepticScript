@@ -133,6 +133,12 @@ static TokenType keyword_type(const char *start, size_t length) {
     if (length == 2 && strncmp(start, "if", length) == 0) {
         return TOKEN_IF;
     }
+    if (length == 2 && strncmp(start, "as", length) == 0) {
+        return TOKEN_AS;
+    }
+    if (length == 2 && strncmp(start, "do", length) == 0) {
+        return TOKEN_DO;
+    }
     if (length == 3 && strncmp(start, "let", length) == 0) {
         return TOKEN_LET;
     }
@@ -261,6 +267,8 @@ static Token next_token(Lexer lexer) {
             return make_token(lexer, TOKEN_LEFT_BRACE);
         case '}':
             return make_token(lexer, TOKEN_RIGHT_BRACE);
+        case ',':
+            return make_token(lexer, TOKEN_COMMA);
         case '=':
             return make_token(lexer,
                               match(lexer, '=') ? TOKEN_EQUAL_EQUAL
@@ -346,6 +354,10 @@ const char *token_type_name(TokenType type) {
             return "assume";
         case TOKEN_UNTIL:
             return "until";
+        case TOKEN_DO:
+            return "do";
+        case TOKEN_AS:
+            return "as";
         case TOKEN_PRINT:
             return "print";
         case TOKEN_LEFT_PAREN:
@@ -356,6 +368,8 @@ const char *token_type_name(TokenType type) {
             return "left brace";
         case TOKEN_RIGHT_BRACE:
             return "right brace";
+        case TOKEN_COMMA:
+            return "comma";
         case TOKEN_EQUAL:
             return "equal";
         case TOKEN_EQUAL_EQUAL:

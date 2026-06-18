@@ -5,6 +5,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#define VM_MAX_CALL_DEPTH 64
+
 typedef struct VmState *VmState;
 
 struct VmState {
@@ -13,6 +15,8 @@ struct VmState {
     bool        acc_valid;
     bool        last_loaded_valid;
     const char *store_target;
+    size_t      return_stack[VM_MAX_CALL_DEPTH];
+    size_t      return_count;
     size_t      pc;
 };
 
@@ -41,6 +45,26 @@ static Value constant_to_value(Constant constant) {
             break;
     }
     return v;
+}
+
+// Loads an integer variable and prints either uncertainty bound
+static VmResult vm_print_bound(Bytecode bytecode, Runtime runtime,
+                               Instruction instr, bool upper_bound) {
+    Value value;
+    int lower;
+    int upper;
+
+    if ((size_t)instr->operand >= bytecode->name_count) {
+        return VM_ERR_BAD_OPERAND;
+    }
+
+    value = runtime_load(runtime, bytecode->names[instr->operand]);
+    if (!runtime_integer_bounds(value, &lower, &upper)) {
+        return VM_ERR_BAD_OPERAND;
+    }
+
+    runtime_print_int(runtime, upper_bound ? upper : lower);
+    return VM_OK;
 }
 
 static VmResult vm_execute(Bytecode bytecode, Runtime runtime, VmState state) {
@@ -77,6 +101,17 @@ static VmResult vm_execute(Bytecode bytecode, Runtime runtime, VmState state) {
                 }
                 Value v = constant_to_value(bytecode->pool[instr->operand]);
                 runtime_store(runtime, state->store_target, v);
+                state->store_target = NULL;
+                break;
+            }
+
+            case OP_STORE_ACC: {
+                if (state->store_target == NULL || !state->acc_valid) {
+                    return VM_ERR_BAD_OPERAND;
+                }
+
+                runtime_store(runtime, state->store_target,
+                              state->accumulator);
                 state->store_target = NULL;
                 break;
             }
@@ -131,6 +166,27 @@ static VmResult vm_execute(Bytecode bytecode, Runtime runtime, VmState state) {
                 break;
             }
 
+            case OP_CALL: {
+                if ((size_t)instr->operand >= bytecode->instruction_count ||
+                    state->return_count == VM_MAX_CALL_DEPTH) {
+                    return VM_ERR_BAD_OPERAND;
+                }
+
+                state->return_stack[state->return_count++] = state->pc;
+                state->pc = (size_t)instr->operand;
+                break;
+            }
+
+            case OP_RETURN: {
+                if (state->return_count == 0) {
+                    return VM_ERR_BAD_OPERAND;
+                }
+
+                state->return_count--;
+                state->pc = state->return_stack[state->return_count];
+                break;
+            }
+
             case OP_ASSUME_BEGIN: {
                 if ((size_t)instr->operand >= bytecode->name_count) {
                     return VM_ERR_BAD_OPERAND;
@@ -148,6 +204,24 @@ static VmResult vm_execute(Bytecode bytecode, Runtime runtime, VmState state) {
                     return VM_ERR_BAD_OPERAND;
                 }
                 runtime_assume_end(runtime, bytecode->names[instr->operand]);
+                break;
+            }
+
+            case OP_PRINT_LOWER_BOUND: {
+                VmResult result =
+                    vm_print_bound(bytecode, runtime, instr, false);
+                if (result != VM_OK) {
+                    return result;
+                }
+                break;
+            }
+
+            case OP_PRINT_UPPER_BOUND: {
+                VmResult result =
+                    vm_print_bound(bytecode, runtime, instr, true);
+                if (result != VM_OK) {
+                    return result;
+                }
                 break;
             }
 
@@ -181,6 +255,7 @@ int vm_run(Bytecode bytecode, Runtime runtime) {
         .acc_valid    = false,
         .last_loaded_valid = false,
         .store_target = NULL,
+        .return_count = 0,
         .pc           = 0,
     };
 

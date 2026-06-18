@@ -97,7 +97,6 @@ static bool test_lexer_reports_invalid_characters(void) {
     return true;
 }
 
-// Checks that decimal-point literals are tokenised as floats
 static bool test_lexer_recognises_float_literals(void) {
     TokenArray tokens = lexer_tokenise("let weight = 3.5");
 
@@ -105,6 +104,22 @@ static bool test_lexer_recognises_float_literals(void) {
     CHECK(tokens->count == 5);
     CHECK(tokens->items[3]->type == TOKEN_FLOAT_LITERAL);
     CHECK(tokens->items[3]->float_value == 3.5);
+
+    token_array_destroy(tokens);
+    return true;
+}
+
+static bool test_lexer_recognises_function_keywords(void) {
+    TokenArray tokens = lexer_tokenise("do { print(\"x\") } as show(x, y)");
+
+    CHECK(tokens != NULL);
+    CHECK(tokens->items[0]->type == TOKEN_DO);
+    CHECK(tokens->items[7]->type == TOKEN_AS);
+    CHECK(tokens->items[8]->type == TOKEN_IDENTIFIER);
+    CHECK(token_text_equals(tokens->items[8], "show"));
+    CHECK(tokens->items[10]->type == TOKEN_IDENTIFIER);
+    CHECK(tokens->items[11]->type == TOKEN_COMMA);
+    CHECK(tokens->items[12]->type == TOKEN_IDENTIFIER);
 
     token_array_destroy(tokens);
     return true;
@@ -179,7 +194,6 @@ static bool test_ast_constructors_cover_if_until_and_ints(void) {
     return true;
 }
 
-// Checks constructors for floating-point literal AST nodes
 static bool test_ast_constructors_cover_floats(void) {
     AstProgram program = ast_program_create();
     AstVariableDecl variable_decl =
@@ -338,6 +352,74 @@ static bool test_parser_parse_control_blocks(void) {
     return true;
 }
 
+static bool test_parser_parse_functions_and_builtins(void) {
+    const char *source =
+        "do { lower_b(value) upper_b(value) } as show_bounds(value) "
+        "let count = 100 "
+        "show_bounds(count) "
+        "lower_b(count) "
+        "upper_b(count)";
+    TokenArray tokens = lexer_tokenise(source);
+    struct ParserError error;
+    AstProgram program;
+
+    CHECK(tokens != NULL);
+
+    program = parser_parse(tokens, &error);
+
+    CHECK(program != NULL);
+    CHECK(error.status == PARSER_OK);
+    CHECK(program->count == 5);
+    CHECK(program->statements[0]->type == AST_STMT_FUNCTION_DECL);
+    CHECK(source_slice_equals(
+        program->statements[0]->as.function_decl->name_start,
+        program->statements[0]->as.function_decl->name_length,
+        "show_bounds"));
+    CHECK(program->statements[0]->as.function_decl->param_count == 1);
+    CHECK(source_slice_equals(
+        program->statements[0]->as.function_decl->param_starts[0],
+        program->statements[0]->as.function_decl->param_lengths[0],
+        "value"));
+    CHECK(program->statements[0]->as.function_decl->body_count == 2);
+    CHECK(program->statements[2]->type == AST_STMT_FUNCTION_CALL);
+    CHECK(source_slice_equals(
+        program->statements[2]->as.function_call->name_start,
+        program->statements[2]->as.function_call->name_length,
+        "show_bounds"));
+    CHECK(program->statements[2]->as.function_call->arg_count == 1);
+    CHECK(source_slice_equals(
+        program->statements[2]->as.function_call->arg_starts[0],
+        program->statements[2]->as.function_call->arg_lengths[0],
+        "count"));
+    CHECK(program->statements[3]->type == AST_STMT_BOUND_CALL);
+    CHECK(program->statements[3]->as.bound_call->kind == AST_BOUND_LOWER);
+    CHECK(program->statements[4]->type == AST_STMT_BOUND_CALL);
+    CHECK(program->statements[4]->as.bound_call->kind == AST_BOUND_UPPER);
+
+    ast_free_program(program);
+    token_array_destroy(tokens);
+    return true;
+}
+
+static bool test_parser_rejects_nested_function_declarations(void) {
+    TokenArray tokens =
+        lexer_tokenise("if (alive == true) { do { print(\"x\") } as bad }");
+    struct ParserError error;
+    AstProgram program;
+
+    CHECK(tokens != NULL);
+
+    program = parser_parse(tokens, &error);
+
+    CHECK(program == NULL);
+    CHECK(error.status == PARSER_ERR_UNEXPECTED_TOKEN);
+    CHECK(strstr(error.message, "function declarations must be top-level") !=
+          NULL);
+
+    token_array_destroy(tokens);
+    return true;
+}
+
 // Checks that boolean equality conditions store name and expected value
 static bool test_parser_parse_bool_condition(void) {
     TokenArray tokens = lexer_tokenise("if (alive == true) { print(\"ok\") }");
@@ -423,7 +505,6 @@ static bool test_parser_parse_string_condition(void) {
     return true;
 }
 
-// Checks that float equality conditions store name and expected value
 static bool test_parser_parse_float_condition(void) {
     TokenArray tokens =
         lexer_tokenise("if (weight == 3.5) { print(\"ok\") }");
@@ -534,7 +615,6 @@ static bool test_compiler_compiles_print_statements(void) {
     return true;
 }
 
-// Checks that float values compile into float constants
 static bool test_compiler_compiles_float_constants(void) {
     AstProgram program = parse_source("let weight = 3.5");
     Bytecode bytecode;
@@ -549,6 +629,82 @@ static bool test_compiler_compiles_float_constants(void) {
     CHECK(bytecode->instructions[1]->op == OP_STORE_CONST);
     CHECK(bytecode->pool[0]->kind == CONST_FLOAT);
     CHECK(bytecode->pool[0]->as.float_val == 3.5);
+
+    bytecode_destroy(bytecode);
+    ast_free_program(program);
+    return true;
+}
+
+static bool test_compiler_compiles_function_calls(void) {
+    AstProgram program =
+        parse_source("do { print(\"hello\") } as greet greet()");
+    Bytecode bytecode;
+
+    CHECK(program != NULL);
+
+    bytecode = compiler_compile(program);
+
+    CHECK(bytecode != NULL);
+    CHECK(bytecode->instruction_count == 5);
+    CHECK(bytecode->instructions[0]->op == OP_JUMP);
+    CHECK(bytecode->instructions[0]->operand == 3);
+    CHECK(bytecode->instructions[1]->op == OP_PRINT);
+    CHECK(bytecode->instructions[2]->op == OP_RETURN);
+    CHECK(bytecode->instructions[3]->op == OP_CALL);
+    CHECK(bytecode->instructions[3]->operand == 1);
+    CHECK(bytecode->instructions[4]->op == OP_HALT);
+
+    bytecode_destroy(bytecode);
+    ast_free_program(program);
+    return true;
+}
+
+static bool test_compiler_compiles_function_parameters(void) {
+    AstProgram program =
+        parse_source("do { lower_b(value) } as show(value) "
+                     "let count = 100 show(count)");
+    Bytecode bytecode;
+
+    CHECK(program != NULL);
+
+    bytecode = compiler_compile(program);
+
+    CHECK(bytecode != NULL);
+    CHECK(bytecode->instruction_count == 10);
+    CHECK(bytecode->instructions[0]->op == OP_JUMP);
+    CHECK(bytecode->instructions[1]->op == OP_PRINT_LOWER_BOUND);
+    CHECK(bytecode->instructions[2]->op == OP_RETURN);
+    CHECK(bytecode->instructions[3]->op == OP_STORE_TARGET);
+    CHECK(bytecode->instructions[4]->op == OP_STORE_CONST);
+    CHECK(bytecode->instructions[5]->op == OP_LOAD);
+    CHECK(bytecode->instructions[6]->op == OP_STORE_TARGET);
+    CHECK(bytecode->instructions[7]->op == OP_STORE_ACC);
+    CHECK(bytecode->instructions[8]->op == OP_CALL);
+    CHECK(bytecode->instructions[8]->operand == 1);
+    CHECK(bytecode->instructions[9]->op == OP_HALT);
+
+    bytecode_destroy(bytecode);
+    ast_free_program(program);
+    return true;
+}
+
+static bool test_compiler_compiles_bound_builtins(void) {
+    AstProgram program =
+        parse_source("let count = 100 lower_b(count) upper_b(count)");
+    Bytecode bytecode;
+
+    CHECK(program != NULL);
+
+    bytecode = compiler_compile(program);
+
+    CHECK(bytecode != NULL);
+    CHECK(bytecode->instruction_count == 5);
+    CHECK(bytecode->instructions[0]->op == OP_STORE_TARGET);
+    CHECK(bytecode->instructions[1]->op == OP_STORE_CONST);
+    CHECK(bytecode->instructions[2]->op == OP_PRINT_LOWER_BOUND);
+    CHECK(bytecode->instructions[3]->op == OP_PRINT_UPPER_BOUND);
+    CHECK(bytecode->instructions[4]->op == OP_HALT);
+    CHECK(strcmp(bytecode->names[0], "count") == 0);
 
     bytecode_destroy(bytecode);
     ast_free_program(program);
@@ -681,6 +837,8 @@ int main(void) {
                     test_lexer_reports_invalid_characters);
     test_runner_run(&runner, "lexer_recognises_float_literals",
                     test_lexer_recognises_float_literals);
+    test_runner_run(&runner, "lexer_recognises_function_keywords",
+                    test_lexer_recognises_function_keywords);
     test_runner_run(&runner, "ast_constructors_build_program_tree",
                     test_ast_constructors_build_program_tree);
     test_runner_run(&runner, "ast_constructors_cover_if_until_and_ints",
@@ -697,6 +855,8 @@ int main(void) {
                     test_parser_parse_variable_decl_and_print);
     test_runner_run(&runner, "parser_parse_control_blocks",
                     test_parser_parse_control_blocks);
+    test_runner_run(&runner, "parser_parse_functions_and_builtins",
+                    test_parser_parse_functions_and_builtins);
     test_runner_run(&runner, "parser_parse_bool_condition",
                     test_parser_parse_bool_condition);
     test_runner_run(&runner, "parser_parse_int_condition",
@@ -709,12 +869,20 @@ int main(void) {
                     test_parser_rejects_assignment_in_condition);
     test_runner_run(&runner, "parser_rejects_identifier_condition_values",
                     test_parser_rejects_identifier_condition_values);
+    test_runner_run(&runner, "parser_rejects_nested_function_declarations",
+                    test_parser_rejects_nested_function_declarations);
     test_runner_run(&runner, "compiler_compiles_variable_declarations",
                     test_compiler_compiles_variable_declarations);
     test_runner_run(&runner, "compiler_compiles_print_statements",
                     test_compiler_compiles_print_statements);
     test_runner_run(&runner, "compiler_compiles_float_constants",
                     test_compiler_compiles_float_constants);
+    test_runner_run(&runner, "compiler_compiles_function_calls",
+                    test_compiler_compiles_function_calls);
+    test_runner_run(&runner, "compiler_compiles_function_parameters",
+                    test_compiler_compiles_function_parameters);
+    test_runner_run(&runner, "compiler_compiles_bound_builtins",
+                    test_compiler_compiles_bound_builtins);
     test_runner_run(&runner, "compiler_compiles_if_statements",
                     test_compiler_compiles_if_statements);
     test_runner_run(&runner, "compiler_compiles_assume_statements",

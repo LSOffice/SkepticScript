@@ -10,12 +10,17 @@ typedef enum {
     OP_LOAD,
     OP_STORE_TARGET,
     OP_STORE_CONST,
+    OP_STORE_ACC,
     OP_EQ,
     OP_JUMP_FALSE,
     OP_JUMP_TRUE,
     OP_JUMP,
+    OP_CALL,
+    OP_RETURN,
     OP_ASSUME_BEGIN,
     OP_ASSUME_END,
+    OP_PRINT_LOWER_BOUND,
+    OP_PRINT_UPPER_BOUND,
     OP_PRINT,
     OP_HALT
 } OpCode;
