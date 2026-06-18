@@ -170,6 +170,47 @@ static int runtime_integer_epsilon(int value)
     return (int)(magnitude / 20) + 2;
 }
 
+// format the float, trim trailing zeroes, then read decimal digits as an int
+// produce the fractional digits and scale used for float uncertainty
+static void runtime_float_fraction(double value, int *fraction, int *scale)
+{
+    char buffer[64];
+    char *point;
+    char *end;
+    int digits = 0;
+    int parsed_fraction = 0;
+    int parsed_scale = 1;
+    double magnitude = value < 0.0 ? -value : value;
+
+    snprintf(buffer, sizeof(buffer), "%.9f", magnitude);
+
+    point = strchr(buffer, '.');
+    if (point == NULL) {
+        *fraction = 0;
+        *scale = 10;
+        return;
+    }
+
+    end = point + strlen(point) - 1;
+    while (end > point && *end == '0') {
+        *end = '\0';
+        end--;
+    }
+
+    for (char *cursor = point + 1; *cursor != '\0'; cursor++) {
+        parsed_fraction = parsed_fraction * 10 + (*cursor - '0');
+        parsed_scale *= 10;
+        digits++;
+    }
+
+    if (digits == 0) {
+        parsed_scale = 10;
+    }
+
+    *fraction = parsed_fraction;
+    *scale = parsed_scale;
+}
+
 // previous helpers build up to integer mutation impl
 static void runtime_mutate_integer(Runtime runtime, Value *value)
 {
@@ -178,6 +219,21 @@ static void runtime_mutate_integer(Runtime runtime, Value *value)
     int offset = runtime_random_bounded(runtime, span) - epsilon;
 
     value->as.integer += offset;
+}
+
+// add bounded decimal drift to a floating-point value
+static void runtime_mutate_float(Runtime runtime, Value *value)
+{
+    int fraction;
+    int scale;
+    int epsilon;
+    int offset;
+
+    runtime_float_fraction(value->as.floating, &fraction, &scale);
+    epsilon = runtime_integer_epsilon(fraction);
+    offset = runtime_random_bounded(runtime, epsilon * 2 + 1) - epsilon;
+
+    value->as.floating += (double)offset / (double)scale;
 }
 
 // string jumbling
@@ -215,6 +271,9 @@ static void runtime_mutate_value(Runtime runtime, Value *value)
         break;
     case VALUE_KIND_INT:
         runtime_mutate_integer(runtime, value);
+        break;
+    case VALUE_KIND_FLOAT:
+        runtime_mutate_float(runtime, value);
         break;
     case VALUE_KIND_STRING:
         runtime_mutate_string(runtime, value);
@@ -427,6 +486,8 @@ bool runtime_equal(Value left, Value right)
             return left.as.boolean == right.as.boolean;
         case VALUE_KIND_INT:
             return left.as.integer == right.as.integer;
+        case VALUE_KIND_FLOAT:
+            return left.as.floating == right.as.floating;
         case VALUE_KIND_STRING:
             if (left.as.string == NULL || right.as.string == NULL) {
                 return left.as.string == right.as.string;

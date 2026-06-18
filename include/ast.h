@@ -8,6 +8,7 @@
 // Literal value constructors used by parser expressions and comparisons
 AstValue ast_value_bool(bool value);
 AstValue ast_value_int(int64_t value);
+AstValue ast_value_float(double value);
 AstValue ast_value_string(const char *start, size_t length);
 
 // Equality condition constructor for if, assume, and until

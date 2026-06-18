@@ -24,6 +24,7 @@ typedef enum {
 typedef enum {
     CONST_BOOL,
     CONST_INT,
+    CONST_FLOAT,
     CONST_STRING
 } ConstantKind;
 
@@ -43,6 +44,7 @@ struct Constant {
     union {
         bool bool_val;
         int64_t int_val;
+        double float_val;
         char *str_val;
     } as;
 };

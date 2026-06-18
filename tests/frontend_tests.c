@@ -97,6 +97,19 @@ static bool test_lexer_reports_invalid_characters(void) {
     return true;
 }
 
+// Checks that decimal-point literals are tokenised as floats
+static bool test_lexer_recognises_float_literals(void) {
+    TokenArray tokens = lexer_tokenise("let weight = 3.5");
+
+    CHECK(tokens != NULL);
+    CHECK(tokens->count == 5);
+    CHECK(tokens->items[3]->type == TOKEN_FLOAT_LITERAL);
+    CHECK(tokens->items[3]->float_value == 3.5);
+
+    token_array_destroy(tokens);
+    return true;
+}
+
 // Checks that AST constructors can build a nested assume program
 static bool test_ast_constructors_build_program_tree(void) {
     AstProgram program = ast_program_create();
@@ -161,6 +174,26 @@ static bool test_ast_constructors_cover_if_until_and_ints(void) {
     CHECK(program->count == 2);
     CHECK(if_stmt->body_count == 1);
     CHECK(until_stmt->body_count == 1);
+
+    ast_free_program(program);
+    return true;
+}
+
+// Checks constructors for floating-point literal AST nodes
+static bool test_ast_constructors_cover_floats(void) {
+    AstProgram program = ast_program_create();
+    AstVariableDecl variable_decl =
+        ast_variable_decl_create("weight", strlen("weight"),
+                                 ast_value_float(3.5));
+    AstStmt variable_stmt = ast_stmt_variable_decl(variable_decl);
+
+    CHECK(program != NULL);
+    CHECK(variable_stmt != NULL);
+    CHECK(ast_program_append(program, variable_stmt));
+    CHECK(program->statements[0]->as.variable_decl->value->kind ==
+          AST_VALUE_FLOAT);
+    CHECK(program->statements[0]->as.variable_decl->value->as.float_value ==
+          3.5);
 
     ast_free_program(program);
     return true;
@@ -390,6 +423,34 @@ static bool test_parser_parse_string_condition(void) {
     return true;
 }
 
+// Checks that float equality conditions store name and expected value
+static bool test_parser_parse_float_condition(void) {
+    TokenArray tokens =
+        lexer_tokenise("if (weight == 3.5) { print(\"ok\") }");
+    struct ParserError error;
+    AstProgram program;
+    AstCondition condition;
+
+    CHECK(tokens != NULL);
+
+    program = parser_parse(tokens, &error);
+
+    CHECK(program != NULL);
+    CHECK(error.status == PARSER_OK);
+    CHECK(program->count == 1);
+    CHECK(program->statements[0]->type == AST_STMT_IF);
+
+    condition = program->statements[0]->as.if_stmt->condition;
+    CHECK(source_slice_equals(condition->name_start, condition->name_length,
+                              "weight"));
+    CHECK(condition->expected_value->kind == AST_VALUE_FLOAT);
+    CHECK(condition->expected_value->as.float_value == 3.5);
+
+    ast_free_program(program);
+    token_array_destroy(tokens);
+    return true;
+}
+
 // Checks that conditions require equality rather than assignment
 static bool test_parser_rejects_assignment_in_condition(void) {
     TokenArray tokens = lexer_tokenise("if (alive = true) { print(\"bad\") }");
@@ -467,6 +528,27 @@ static bool test_compiler_compiles_print_statements(void) {
     CHECK(bytecode->instructions[1]->op == OP_HALT);
     CHECK(bytecode->pool[0]->kind == CONST_STRING);
     CHECK(strcmp(bytecode->pool[0]->as.str_val, "alive") == 0);
+
+    bytecode_destroy(bytecode);
+    ast_free_program(program);
+    return true;
+}
+
+// Checks that float values compile into float constants
+static bool test_compiler_compiles_float_constants(void) {
+    AstProgram program = parse_source("let weight = 3.5");
+    Bytecode bytecode;
+
+    CHECK(program != NULL);
+
+    bytecode = compiler_compile(program);
+
+    CHECK(bytecode != NULL);
+    CHECK(bytecode->instruction_count == 3);
+    CHECK(bytecode->instructions[0]->op == OP_STORE_TARGET);
+    CHECK(bytecode->instructions[1]->op == OP_STORE_CONST);
+    CHECK(bytecode->pool[0]->kind == CONST_FLOAT);
+    CHECK(bytecode->pool[0]->as.float_val == 3.5);
 
     bytecode_destroy(bytecode);
     ast_free_program(program);
@@ -597,10 +679,14 @@ int main(void) {
                     test_lexer_recognises_keywords_and_literals);
     test_runner_run(&runner, "lexer_reports_invalid_characters",
                     test_lexer_reports_invalid_characters);
+    test_runner_run(&runner, "lexer_recognises_float_literals",
+                    test_lexer_recognises_float_literals);
     test_runner_run(&runner, "ast_constructors_build_program_tree",
                     test_ast_constructors_build_program_tree);
     test_runner_run(&runner, "ast_constructors_cover_if_until_and_ints",
                     test_ast_constructors_cover_if_until_and_ints);
+    test_runner_run(&runner, "ast_constructors_cover_floats",
+                    test_ast_constructors_cover_floats);
     test_runner_run(&runner, "parser_parse_accepts_empty_program",
                     test_parser_parse_accepts_empty_program);
     test_runner_run(&runner, "parser_parse_reports_lexer_errors",
@@ -617,6 +703,8 @@ int main(void) {
                     test_parser_parse_int_condition);
     test_runner_run(&runner, "parser_parse_string_condition",
                     test_parser_parse_string_condition);
+    test_runner_run(&runner, "parser_parse_float_condition",
+                    test_parser_parse_float_condition);
     test_runner_run(&runner, "parser_rejects_assignment_in_condition",
                     test_parser_rejects_assignment_in_condition);
     test_runner_run(&runner, "parser_rejects_identifier_condition_values",
@@ -625,6 +713,8 @@ int main(void) {
                     test_compiler_compiles_variable_declarations);
     test_runner_run(&runner, "compiler_compiles_print_statements",
                     test_compiler_compiles_print_statements);
+    test_runner_run(&runner, "compiler_compiles_float_constants",
+                    test_compiler_compiles_float_constants);
     test_runner_run(&runner, "compiler_compiles_if_statements",
                     test_compiler_compiles_if_statements);
     test_runner_run(&runner, "compiler_compiles_assume_statements",

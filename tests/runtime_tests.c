@@ -31,6 +31,16 @@ static Value int_value(int value)
     return result;
 }
 
+// Builds a floating-point runtime value for tests
+static Value float_value(double value)
+{
+    Value result;
+
+    result.kind = VALUE_KIND_FLOAT;
+    result.as.floating = value;
+    return result;
+}
+
 // Builds a string runtime value for tests
 static Value string_value(char *value)
 {
@@ -41,6 +51,12 @@ static Value string_value(char *value)
     return result;
 }
 
+// Checks whether a floating-point value stays inside a bounded range
+static bool double_between(double value, double lower, double upper)
+{
+    return value >= lower && value <= upper;
+}
+
 // Checks that equality compares current value representations
 static bool test_runtime_equal_compares_representations(void)
 {
@@ -48,6 +64,8 @@ static bool test_runtime_equal_compares_representations(void)
     CHECK(!runtime_equal(bool_value(VALUE_TRUE), bool_value(VALUE_FALSE)));
     CHECK(runtime_equal(int_value(42), int_value(42)));
     CHECK(!runtime_equal(int_value(42), int_value(41)));
+    CHECK(runtime_equal(float_value(3.5), float_value(3.5)));
+    CHECK(!runtime_equal(float_value(3.5), float_value(3.6)));
     CHECK(runtime_equal(string_value("alive"), string_value("alive")));
     CHECK(!runtime_equal(string_value("alive"), string_value("laive")));
     CHECK(!runtime_equal(int_value(1), string_value("1")));
@@ -72,6 +90,11 @@ static bool test_store_and_load_round_trips_values(void)
     CHECK(loaded.kind == VALUE_KIND_INT);
     CHECK(loaded.as.integer >= 93);
     CHECK(loaded.as.integer <= 107);
+
+    runtime_store(runtime, "weight", float_value(3.5));
+    loaded = runtime_load(runtime, "weight");
+    CHECK(loaded.kind == VALUE_KIND_FLOAT);
+    CHECK(double_between(loaded.as.floating, 3.3, 3.7));
 
     runtime_store(runtime, "key", string_value("alive"));
     loaded = runtime_load(runtime, "key");
@@ -151,6 +174,32 @@ static bool test_load_eventually_applies_boolean_mutation(void)
     return true;
 }
 
+// Checks that repeated loads eventually trigger float mutation
+static bool test_load_eventually_applies_float_mutation(void)
+{
+    Runtime runtime = runtime_create();
+    bool saw_change = false;
+
+    CHECK(runtime != NULL);
+
+    runtime_store(runtime, "weight", float_value(39.42));
+
+    for (int i = 0; i < 20000; i++) {
+        Value loaded = runtime_load(runtime, "weight");
+
+        CHECK(loaded.kind == VALUE_KIND_FLOAT);
+        if (loaded.as.floating != 39.42) {
+            CHECK(double_between(loaded.as.floating, 39.38, 39.46));
+            saw_change = true;
+            break;
+        }
+    }
+
+    runtime_destroy(runtime);
+    CHECK(saw_change);
+    return true;
+}
+
 // Checks that assume scopes return a stable value without mutation
 static bool test_assume_scope_stabilises_loads(void)
 {
@@ -210,6 +259,8 @@ int main(void)
                     test_store_copies_string_values);
     test_runner_run(&runner, "load_eventually_applies_boolean_mutation",
                     test_load_eventually_applies_boolean_mutation);
+    test_runner_run(&runner, "load_eventually_applies_float_mutation",
+                    test_load_eventually_applies_float_mutation);
     test_runner_run(&runner, "assume_scope_stabilises_loads",
                     test_assume_scope_stabilises_loads);
     test_runner_run(&runner, "assume_scope_rejects_stores",

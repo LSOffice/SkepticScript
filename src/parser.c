@@ -125,6 +125,7 @@ static bool parser_check_literal(Parser parser) {
     return parser_check(parser, TOKEN_TRUE) ||
            parser_check(parser, TOKEN_FALSE) ||
            parser_check(parser, TOKEN_INT_LITERAL) ||
+           parser_check(parser, TOKEN_FLOAT_LITERAL) ||
            parser_check(parser, TOKEN_STRING_LITERAL);
 }
 
@@ -164,6 +165,9 @@ static AstValue parser_value_from_token(Parser parser, Token token) {
             break;
         case TOKEN_INT_LITERAL:
             value = ast_value_int(token->int_value);
+            break;
+        case TOKEN_FLOAT_LITERAL:
+            value = ast_value_float(token->float_value);
             break;
         case TOKEN_STRING_LITERAL:
             value = ast_value_string(token->start, token->length);

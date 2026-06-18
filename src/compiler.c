@@ -184,6 +184,10 @@ static int compiler_add_value(Compiler compiler, AstValue value) {
             constant->kind = CONST_INT;
             constant->as.int_val = value->as.int_value;
             break;
+        case AST_VALUE_FLOAT:
+            constant->kind = CONST_FLOAT;
+            constant->as.float_val = value->as.float_value;
+            break;
         case AST_VALUE_STRING:
             constant->kind = CONST_STRING;
             constant->as.str_val = compiler_copy_slice(

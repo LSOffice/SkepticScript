@@ -3,12 +3,13 @@
 
 #include "ast/types.h"
 
-// Represents boolean, integer, and string literals in the source program
+// Represents boolean, integer, float, and string literals in source programs
 struct AstValue {
     AstValueKind kind;
     union {
         int bool_value;
         int64_t int_value;
+        double float_value;
         struct {
             const char *start;
             size_t length;

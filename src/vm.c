@@ -27,6 +27,10 @@ static Value constant_to_value(Constant constant) {
             v.kind = VALUE_KIND_INT;
             v.as.integer = (int)constant->as.int_val;
             break;
+        case CONST_FLOAT:
+            v.kind = VALUE_KIND_FLOAT;
+            v.as.floating = constant->as.float_val;
+            break;
         case CONST_STRING:
             v.kind = VALUE_KIND_STRING;
             v.as.string = constant->as.str_val;

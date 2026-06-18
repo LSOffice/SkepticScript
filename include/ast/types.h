@@ -7,6 +7,7 @@
 typedef enum {
     AST_VALUE_BOOL,
     AST_VALUE_INT,
+    AST_VALUE_FLOAT,
     AST_VALUE_STRING
 } AstValueKind;
 

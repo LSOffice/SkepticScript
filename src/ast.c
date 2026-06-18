@@ -60,6 +60,19 @@ AstValue ast_value_int(int64_t value) {
     return ast_value;
 }
 
+AstValue ast_value_float(double value) {
+    AstValue ast_value = malloc(sizeof(*ast_value));
+
+    if (ast_value == NULL) {
+        return NULL;
+    }
+
+    ast_value->kind = AST_VALUE_FLOAT;
+    ast_value->as.float_value = value;
+
+    return ast_value;
+}
+
 AstValue ast_value_string(const char *start, size_t length) {
     AstValue ast_value = malloc(sizeof(*ast_value));
 

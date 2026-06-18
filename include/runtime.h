@@ -3,10 +3,11 @@
 
 #include <stdbool.h>
 
-// our simple language only has these three data types for now.
+// our simple language has scalar values and strings for now.
 typedef enum {
     VALUE_KIND_BOOL,
     VALUE_KIND_INT,
+    VALUE_KIND_FLOAT,
     VALUE_KIND_STRING
 } ValueKind;
 
@@ -22,6 +23,7 @@ typedef struct {
     union {
         BoolValue boolean;
         int integer;
+        double floating;
         char *string;
     } as;
 } Value;

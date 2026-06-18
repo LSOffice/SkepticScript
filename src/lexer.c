@@ -165,12 +165,36 @@ static Token identifier(Lexer lexer) {
     return make_token(lexer, keyword_type(lexer->start, length));
 }
 
-// Scans a base-10 integer and stores the parsed numeric value on the token
-static Token integer(Lexer lexer) {
+// Scans a whole-number or decimal-point number literal
+static Token number(Lexer lexer) {
     int64_t value = lexer->start[0] - '0';
 
     while (isdigit((unsigned char)peek(lexer))) {
         value = value * 10 + (advance(lexer) - '0');
+    }
+
+    if (peek(lexer) == '.') {
+        double divisor = 10.0;
+        double float_value = (double)value;
+
+        advance(lexer);
+
+        if (!isdigit((unsigned char)peek(lexer))) {
+            return make_error_token(lexer);
+        }
+
+        while (isdigit((unsigned char)peek(lexer))) {
+            float_value += (double)(advance(lexer) - '0') / divisor;
+            divisor *= 10.0;
+        }
+
+        Token token = make_token(lexer, TOKEN_FLOAT_LITERAL);
+
+        if (token != NULL) {
+            token->float_value = float_value;
+        }
+
+        return token;
     }
 
     Token token = make_token(lexer, TOKEN_INT_LITERAL);
@@ -223,7 +247,7 @@ static Token next_token(Lexer lexer) {
     }
 
     if (isdigit((unsigned char)current)) {
-        return integer(lexer);
+        return number(lexer);
     }
 
     switch (current) {
@@ -306,6 +330,8 @@ const char *token_type_name(TokenType type) {
             return "identifier";
         case TOKEN_INT_LITERAL:
             return "integer literal";
+        case TOKEN_FLOAT_LITERAL:
+            return "float literal";
         case TOKEN_STRING_LITERAL:
             return "string literal";
         case TOKEN_TRUE:

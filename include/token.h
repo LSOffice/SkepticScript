@@ -11,6 +11,7 @@ typedef enum {
 
     TOKEN_IDENTIFIER,
     TOKEN_INT_LITERAL,
+    TOKEN_FLOAT_LITERAL,
     TOKEN_STRING_LITERAL,
 
     TOKEN_TRUE,
@@ -41,6 +42,7 @@ struct Token {
     size_t line;
     size_t column;
     int64_t int_value;
+    double float_value;
 };
 
 typedef struct TokenArray *TokenArray;
