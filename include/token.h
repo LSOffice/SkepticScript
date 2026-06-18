@@ -52,6 +52,7 @@ struct TokenArray {
     size_t capacity;
 };
 
+// Converts token types into stable names for diagnostics and tests
 const char *token_type_name(TokenType type);
 
 #endif

@@ -11,6 +11,6 @@ typedef enum {
     VM_ERR_BAD_OPERAND = 3,
 } VmResult;
 
-int vm_run(Bytecode *bytecode, Runtime *runtime);
+int vm_run(Bytecode bytecode, Runtime *runtime);
 
 #endif
