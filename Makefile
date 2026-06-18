@@ -3,6 +3,8 @@ CFLAGS ?= -std=c17 -Wall -Wextra -pedantic -g
 CPPFLAGS ?= -Iinclude -Isrc
 
 BUILD_DIR := build
+PREFIX ?= $(HOME)/.local
+BINDIR ?= $(PREFIX)/bin
 
 SKEPTIC      := $(BUILD_DIR)/skeptic
 RUNTIME_TEST := $(BUILD_DIR)/runtime_tests
@@ -13,7 +15,7 @@ TEST_RUNNER_SRC := tests/test_runner.c
 RUNTIME_TEST_SRC := tests/runtime_tests.c src/runtime.c src/var_bst.c $(TEST_RUNNER_SRC)
 FRONTEND_TEST_SRC := tests/frontend_tests.c src/lexer.c src/ast.c src/parser.c src/bytecode.c src/compiler.c $(TEST_RUNNER_SRC)
 
-.PHONY: all test clean
+.PHONY: all test clean install uninstall
 
 all: $(SKEPTIC) $(RUNTIME_TEST) $(FRONTEND_TEST)
 
@@ -35,3 +37,18 @@ test: all
 
 clean:
 	rm -rf $(BUILD_DIR)
+
+install: skeptic
+	mkdir -p $(BINDIR)
+	ln -sf $(CURDIR)/skeptic $(BINDIR)/skeptic
+	@printf 'Installed skeptic to %s/skeptic\n' '$(BINDIR)'
+	@case ":$$PATH:" in \
+		*:"$(BINDIR)":*) \
+			printf 'You can now run: skeptic examples/01.sk\n' ;; \
+		*) \
+			printf 'Add this to your shell config to run skeptic by name:\n'; \
+			printf '  export PATH="%s:$$PATH"\n' '$(BINDIR)' ;; \
+	esac
+
+uninstall:
+	rm -f $(BINDIR)/skeptic
