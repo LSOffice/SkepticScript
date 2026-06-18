@@ -8,6 +8,9 @@ static void ast_free_variable_decl(AstVariableDecl variable_decl);
 static void ast_free_if_stmt(AstIfStmt if_stmt);
 static void ast_free_assume_stmt(AstAssumeStmt assume_stmt);
 static void ast_free_until_stmt(AstUntilStmt until_stmt);
+static void ast_free_function_decl(AstFunctionDecl function_decl);
+static void ast_free_function_call(AstFunctionCall function_call);
+static void ast_free_bound_call(AstBoundCall bound_call);
 static void ast_free_print_stmt(AstPrintStmt print_stmt);
 
 // Shared growable-array append logic for programs and block bodies
@@ -31,6 +34,44 @@ static bool append_statement(AstStmt **body, size_t *count, size_t *capacity,
     }
 
     (*body)[(*count)++] = statement;
+    return true;
+}
+
+// Shared append logic for source-slice name lists
+static bool append_name_slice(const char ***starts, size_t **lengths,
+                              size_t *count, size_t *capacity,
+                              const char *name_start, size_t name_length) {
+    if (starts == NULL || lengths == NULL || count == NULL ||
+        capacity == NULL || name_start == NULL) {
+        return false;
+    }
+
+    if (*count == *capacity) {
+        size_t new_capacity = *capacity < 4 ? 4 : *capacity * 2;
+        const char **new_starts = malloc(new_capacity * sizeof(*new_starts));
+        size_t *new_lengths = malloc(new_capacity * sizeof(*new_lengths));
+
+        if (new_starts == NULL || new_lengths == NULL) {
+            free(new_starts);
+            free(new_lengths);
+            return false;
+        }
+
+        for (size_t i = 0; i < *count; i++) {
+            new_starts[i] = (*starts)[i];
+            new_lengths[i] = (*lengths)[i];
+        }
+
+        free(*starts);
+        free(*lengths);
+        *starts = new_starts;
+        *lengths = new_lengths;
+        *capacity = new_capacity;
+    }
+
+    (*starts)[*count] = name_start;
+    (*lengths)[*count] = name_length;
+    (*count)++;
     return true;
 }
 
@@ -175,6 +216,46 @@ AstUntilStmt ast_until_stmt_create(AstCondition condition) {
     return until_stmt;
 }
 
+AstFunctionDecl ast_function_decl_create(const char *name_start,
+                                         size_t name_length) {
+    AstFunctionDecl function_decl = calloc(1, sizeof(*function_decl));
+
+    if (function_decl == NULL) {
+        return NULL;
+    }
+
+    function_decl->name_start = name_start;
+    function_decl->name_length = name_length;
+    return function_decl;
+}
+
+AstFunctionCall ast_function_call_create(const char *name_start,
+                                         size_t name_length) {
+    AstFunctionCall function_call = calloc(1, sizeof(*function_call));
+
+    if (function_call == NULL) {
+        return NULL;
+    }
+
+    function_call->name_start = name_start;
+    function_call->name_length = name_length;
+    return function_call;
+}
+
+AstBoundCall ast_bound_call_create(AstBoundKind kind, const char *name_start,
+                                   size_t name_length) {
+    AstBoundCall bound_call = malloc(sizeof(*bound_call));
+
+    if (bound_call == NULL) {
+        return NULL;
+    }
+
+    bound_call->kind = kind;
+    bound_call->name_start = name_start;
+    bound_call->name_length = name_length;
+    return bound_call;
+}
+
 AstPrintStmt ast_print_stmt_create(const char *message_start,
                                    size_t message_length) {
     AstPrintStmt print_stmt = malloc(sizeof(*print_stmt));
@@ -261,6 +342,60 @@ AstStmt ast_stmt_until(AstUntilStmt until_stmt) {
     return statement;
 }
 
+AstStmt ast_stmt_function_decl(AstFunctionDecl function_decl) {
+    if (function_decl == NULL) {
+        return NULL;
+    }
+
+    AstStmt statement = malloc(sizeof(*statement));
+
+    if (statement == NULL) {
+        ast_free_function_decl(function_decl);
+        return NULL;
+    }
+
+    statement->type = AST_STMT_FUNCTION_DECL;
+    statement->as.function_decl = function_decl;
+
+    return statement;
+}
+
+AstStmt ast_stmt_function_call(AstFunctionCall function_call) {
+    if (function_call == NULL) {
+        return NULL;
+    }
+
+    AstStmt statement = malloc(sizeof(*statement));
+
+    if (statement == NULL) {
+        ast_free_function_call(function_call);
+        return NULL;
+    }
+
+    statement->type = AST_STMT_FUNCTION_CALL;
+    statement->as.function_call = function_call;
+
+    return statement;
+}
+
+AstStmt ast_stmt_bound_call(AstBoundCall bound_call) {
+    if (bound_call == NULL) {
+        return NULL;
+    }
+
+    AstStmt statement = malloc(sizeof(*statement));
+
+    if (statement == NULL) {
+        ast_free_bound_call(bound_call);
+        return NULL;
+    }
+
+    statement->type = AST_STMT_BOUND_CALL;
+    statement->as.bound_call = bound_call;
+
+    return statement;
+}
+
 AstStmt ast_stmt_print(AstPrintStmt print_stmt) {
     if (print_stmt == NULL) {
         return NULL;
@@ -317,6 +452,45 @@ bool ast_until_stmt_append(AstUntilStmt until_stmt, AstStmt statement) {
 
     return append_statement(&until_stmt->body, &until_stmt->body_count,
                             &until_stmt->body_capacity, statement);
+}
+
+bool ast_function_decl_append(AstFunctionDecl function_decl,
+                              AstStmt statement) {
+    if (function_decl == NULL) {
+        return false;
+    }
+
+    return append_statement(&function_decl->body,
+                            &function_decl->body_count,
+                            &function_decl->body_capacity, statement);
+}
+
+bool ast_function_decl_append_param(AstFunctionDecl function_decl,
+                                    const char *name_start,
+                                    size_t name_length) {
+    if (function_decl == NULL) {
+        return false;
+    }
+
+    return append_name_slice(&function_decl->param_starts,
+                             &function_decl->param_lengths,
+                             &function_decl->param_count,
+                             &function_decl->param_capacity,
+                             name_start, name_length);
+}
+
+bool ast_function_call_append_arg(AstFunctionCall function_call,
+                                  const char *name_start,
+                                  size_t name_length) {
+    if (function_call == NULL) {
+        return false;
+    }
+
+    return append_name_slice(&function_call->arg_starts,
+                             &function_call->arg_lengths,
+                             &function_call->arg_count,
+                             &function_call->arg_capacity,
+                             name_start, name_length);
 }
 
 // Frees a literal node without touching source text slices
@@ -386,6 +560,34 @@ static void ast_free_until_stmt(AstUntilStmt until_stmt) {
     free(until_stmt);
 }
 
+// Frees a function declaration and its body
+static void ast_free_function_decl(AstFunctionDecl function_decl) {
+    if (function_decl == NULL) {
+        return;
+    }
+
+    free(function_decl->param_starts);
+    free(function_decl->param_lengths);
+    ast_free_block(function_decl->body, function_decl->body_count);
+    free(function_decl);
+}
+
+// Frees a function call without touching source text slices
+static void ast_free_function_call(AstFunctionCall function_call) {
+    if (function_call == NULL) {
+        return;
+    }
+
+    free(function_call->arg_starts);
+    free(function_call->arg_lengths);
+    free(function_call);
+}
+
+// Frees a builtin bound call without touching source text slices
+static void ast_free_bound_call(AstBoundCall bound_call) {
+    free(bound_call);
+}
+
 // Frees a print statement without touching source text slices
 static void ast_free_print_stmt(AstPrintStmt print_stmt) {
     free(print_stmt);
@@ -408,6 +610,15 @@ void ast_free_stmt(AstStmt statement) {
             break;
         case AST_STMT_UNTIL:
             ast_free_until_stmt(statement->as.until_stmt);
+            break;
+        case AST_STMT_FUNCTION_DECL:
+            ast_free_function_decl(statement->as.function_decl);
+            break;
+        case AST_STMT_FUNCTION_CALL:
+            ast_free_function_call(statement->as.function_call);
+            break;
+        case AST_STMT_BOUND_CALL:
+            ast_free_bound_call(statement->as.bound_call);
             break;
         case AST_STMT_PRINT:
             ast_free_print_stmt(statement->as.print_stmt);

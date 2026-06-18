@@ -43,9 +43,13 @@ void runtime_store(Runtime runtime, const char *name, Value value);
 void runtime_assume_begin(Runtime runtime, const char *name, Value value);
 void runtime_assume_end(Runtime runtime, const char *name);
 
+// calculate integer uncertainty bounds for a loaded value
+bool runtime_integer_bounds(Value value, int *lower, int *upper);
+
 // simple functions on the wrapped values for now.
 // NOTE: CONSIDER APPLYING MUTATION LOGIC HERE
 bool runtime_equal(Value left, Value right);
 void runtime_print(Runtime runtime, const char *message);
+void runtime_print_int(Runtime runtime, int value);
 
 #endif

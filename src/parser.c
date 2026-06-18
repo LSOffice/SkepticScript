@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 #include <stdio.h>
+#include <string.h>
 
 typedef struct Parser *Parser;
 
@@ -10,6 +11,7 @@ struct Parser {
     size_t current;
     ParserError error;
     bool had_error;
+    size_t block_depth;
 };
 
 // Resets caller-owned error storage before parsing starts
@@ -118,6 +120,19 @@ static Token parser_consume(Parser parser, TokenType type, const char *detail) {
 
     parser_report(parser, PARSER_ERR_UNEXPECTED_TOKEN, token, detail);
     return NULL;
+}
+
+// Compares a token source slice against a built-in function name
+static bool parser_token_text_equals(Token token, const char *expected) {
+    size_t length;
+
+    if (token == NULL || expected == NULL) {
+        return false;
+    }
+
+    length = strlen(expected);
+    return token->length == length &&
+           strncmp(token->start, expected, length) == 0;
 }
 
 // Checks whether the current token can begin a literal
@@ -244,6 +259,10 @@ static bool parser_append_block_statement(Parser parser, AstStmt block,
         case AST_STMT_UNTIL:
             appended = ast_until_stmt_append(block->as.until_stmt, child);
             break;
+        case AST_STMT_FUNCTION_DECL:
+            appended =
+                ast_function_decl_append(block->as.function_decl, child);
+            break;
         default:
             parser_report(parser, PARSER_ERR_UNEXPECTED_TOKEN,
                           parser_peek(parser),
@@ -268,19 +287,24 @@ static bool parser_parse_block(Parser parser, AstStmt block) {
         return false;
     }
 
+    parser->block_depth++;
+
     while (!parser_check(parser, TOKEN_RIGHT_BRACE) &&
            !parser_check(parser, TOKEN_EOF)) {
         AstStmt child = parser_parse_statement(parser);
 
         if (child == NULL) {
+            parser->block_depth--;
             return false;
         }
 
         if (!parser_append_block_statement(parser, block, child)) {
+            parser->block_depth--;
             return false;
         }
     }
 
+    parser->block_depth--;
     return parser_consume(parser, TOKEN_RIGHT_BRACE, "expected }") != NULL;
 }
 
@@ -341,6 +365,164 @@ static AstStmt parser_parse_print_statement(Parser parser) {
     if (statement == NULL) {
         parser_report(parser, PARSER_ERR_OUT_OF_MEMORY, message,
                       "could not allocate print statement");
+    }
+
+    return statement;
+}
+
+// Parses do { ... } as name top-level function declarations
+static AstStmt parser_parse_function_decl(Parser parser) {
+    Token keyword = parser_advance(parser);
+    AstFunctionDecl function_decl;
+    AstStmt statement;
+    Token name;
+
+    if (parser->block_depth > 0) {
+        parser_report(parser, PARSER_ERR_UNEXPECTED_TOKEN, keyword,
+                      "function declarations must be top-level");
+        return NULL;
+    }
+
+    function_decl = ast_function_decl_create(NULL, 0);
+    statement = ast_stmt_function_decl(function_decl);
+
+    if (statement == NULL) {
+        parser_report(parser, PARSER_ERR_OUT_OF_MEMORY, keyword,
+                      "could not allocate function declaration");
+        return NULL;
+    }
+
+    if (!parser_parse_block(parser, statement)) {
+        ast_free_stmt(statement);
+        return NULL;
+    }
+
+    if (parser_consume(parser, TOKEN_AS, "expected as") == NULL) {
+        ast_free_stmt(statement);
+        return NULL;
+    }
+
+    name = parser_consume(parser, TOKEN_IDENTIFIER,
+                          "expected function name");
+    if (name == NULL) {
+        ast_free_stmt(statement);
+        return NULL;
+    }
+
+    function_decl->name_start = name->start;
+    function_decl->name_length = name->length;
+
+    if (parser_match(parser, TOKEN_LEFT_PAREN)) {
+        if (!parser_check(parser, TOKEN_RIGHT_PAREN)) {
+            do {
+                Token param =
+                    parser_consume(parser, TOKEN_IDENTIFIER,
+                                   "expected parameter name");
+                if (param == NULL) {
+                    ast_free_stmt(statement);
+                    return NULL;
+                }
+
+                if (!ast_function_decl_append_param(function_decl,
+                                                    param->start,
+                                                    param->length)) {
+                    parser_report(parser, PARSER_ERR_OUT_OF_MEMORY, param,
+                                  "could not append function parameter");
+                    ast_free_stmt(statement);
+                    return NULL;
+                }
+            } while (parser_match(parser, TOKEN_COMMA));
+        }
+
+        if (parser_consume(parser, TOKEN_RIGHT_PAREN, "expected )") == NULL) {
+            ast_free_stmt(statement);
+            return NULL;
+        }
+    }
+
+    return statement;
+}
+
+// Parses lower_b(name) and upper_b(name) builtin statements
+static AstStmt parser_parse_bound_call(Parser parser, Token callee,
+                                       AstBoundKind kind) {
+    Token name;
+    AstStmt statement;
+
+    if (parser_consume(parser, TOKEN_LEFT_PAREN, "expected (") == NULL) {
+        return NULL;
+    }
+
+    name = parser_consume(parser, TOKEN_IDENTIFIER,
+                          "expected variable name");
+    if (name == NULL) {
+        return NULL;
+    }
+
+    if (parser_consume(parser, TOKEN_RIGHT_PAREN, "expected )") == NULL) {
+        return NULL;
+    }
+
+    statement =
+        ast_stmt_bound_call(ast_bound_call_create(kind, name->start,
+                                                  name->length));
+    if (statement == NULL) {
+        parser_report(parser, PARSER_ERR_OUT_OF_MEMORY, callee,
+                      "could not allocate builtin call");
+    }
+
+    return statement;
+}
+
+// Parses function_name() statements and known builtin calls
+static AstStmt parser_parse_identifier_statement(Parser parser) {
+    Token callee = parser_advance(parser);
+    AstFunctionCall function_call;
+    AstStmt statement;
+
+    if (parser_token_text_equals(callee, "lower_b")) {
+        return parser_parse_bound_call(parser, callee, AST_BOUND_LOWER);
+    }
+
+    if (parser_token_text_equals(callee, "upper_b")) {
+        return parser_parse_bound_call(parser, callee, AST_BOUND_UPPER);
+    }
+
+    if (parser_consume(parser, TOKEN_LEFT_PAREN, "expected (") == NULL) {
+        return NULL;
+    }
+
+    function_call = ast_function_call_create(callee->start, callee->length);
+    statement = ast_stmt_function_call(function_call);
+    if (statement == NULL) {
+        parser_report(parser, PARSER_ERR_OUT_OF_MEMORY, callee,
+                      "could not allocate function call");
+        return NULL;
+    }
+
+    if (!parser_check(parser, TOKEN_RIGHT_PAREN)) {
+        do {
+            Token arg =
+                parser_consume(parser, TOKEN_IDENTIFIER,
+                               "expected argument name");
+            if (arg == NULL) {
+                ast_free_stmt(statement);
+                return NULL;
+            }
+
+            if (!ast_function_call_append_arg(function_call, arg->start,
+                                              arg->length)) {
+                parser_report(parser, PARSER_ERR_OUT_OF_MEMORY, arg,
+                              "could not append function argument");
+                ast_free_stmt(statement);
+                return NULL;
+            }
+        } while (parser_match(parser, TOKEN_COMMA));
+    }
+
+    if (parser_consume(parser, TOKEN_RIGHT_PAREN, "expected )") == NULL) {
+        ast_free_stmt(statement);
+        return NULL;
     }
 
     return statement;
@@ -421,6 +603,14 @@ static AstStmt parser_parse_statement(Parser parser) {
         return parser_parse_print_statement(parser);
     }
 
+    if (parser_check(parser, TOKEN_DO)) {
+        return parser_parse_function_decl(parser);
+    }
+
+    if (parser_check(parser, TOKEN_IDENTIFIER)) {
+        return parser_parse_identifier_statement(parser);
+    }
+
     if (parser_check(parser, TOKEN_IF) ||
         parser_check(parser, TOKEN_ASSUME) ||
         parser_check(parser, TOKEN_UNTIL)) {
@@ -480,7 +670,8 @@ AstProgram parser_parse(TokenArray tokens, ParserError error) {
         .tokens = tokens,
         .current = 0,
         .error = error,
-        .had_error = false
+        .had_error = false,
+        .block_depth = 0
     };
 
     AstProgram program = parser_parse_program(&parser);

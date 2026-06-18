@@ -2,6 +2,9 @@
 #define E_AST_PROGRAM_H
 
 #include "ast/assume_stmt.h"
+#include "ast/bound_call.h"
+#include "ast/function_call.h"
+#include "ast/function_decl.h"
 #include "ast/if_stmt.h"
 #include "ast/loop_stmt.h"
 #include "ast/print_stmt.h"
@@ -16,6 +19,9 @@ struct AstStmt {
         AstIfStmt if_stmt;
         AstAssumeStmt assume_stmt;
         AstUntilStmt until_stmt;
+        AstFunctionDecl function_decl;
+        AstFunctionCall function_call;
+        AstBoundCall bound_call;
         AstPrintStmt print_stmt;
     } as;
 };

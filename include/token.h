@@ -21,6 +21,8 @@ typedef enum {
     TOKEN_IF,
     TOKEN_ASSUME,
     TOKEN_UNTIL,
+    TOKEN_DO,
+    TOKEN_AS,
     TOKEN_PRINT,
 
     TOKEN_LEFT_PAREN,
@@ -28,6 +30,7 @@ typedef enum {
     TOKEN_LEFT_BRACE,
     TOKEN_RIGHT_BRACE,
 
+    TOKEN_COMMA,
     TOKEN_EQUAL,
     TOKEN_EQUAL_EQUAL
 } TokenType;
