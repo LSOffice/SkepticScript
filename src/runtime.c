@@ -1,23 +1,23 @@
-#include "runtime.h"
+#include "../include/runtime.h"
+#include "../include/var_bst.h"
 
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <assert.h>
 
-typedef struct {
-    char *name;
-    Value value;
-} RuntimeVariable;
-
+// SECTION ONE: RUNTIME AND VALUE BASIC INTERACTION
+// runtime struct: really just a dynamically resizing array
 struct Runtime {
-    RuntimeVariable *variables;
+    bintreeroot vartree;
     size_t count;
     size_t capacity;
     uint32_t rng_state;
 };
 
+// helper: string duplication for variable assignments
 static char *runtime_strdup(const char *text)
 {
     size_t length;
@@ -29,6 +29,8 @@ static char *runtime_strdup(const char *text)
 
     length = strlen(text);
     copy = malloc(length + 1);
+
+    // propagate if heap is full
     if (copy == NULL) {
         return NULL;
     }
@@ -37,15 +39,7 @@ static char *runtime_strdup(const char *text)
     return copy;
 }
 
-static Value runtime_default_value(void)
-{
-    Value value;
-
-    value.kind = VALUE_KIND_BOOL;
-    value.as.boolean = VALUE_FALSE;
-    return value;
-}
-
+// more general helper for variable duplication
 static Value runtime_copy_value(Value value)
 {
     Value copy = value;
@@ -57,6 +51,7 @@ static Value runtime_copy_value(Value value)
     return copy;
 }
 
+// conditional free for strings
 static void runtime_destroy_value(Value value)
 {
     if (value.kind == VALUE_KIND_STRING) {
@@ -64,13 +59,53 @@ static void runtime_destroy_value(Value value)
     }
 }
 
-static uint32_t runtime_random(Runtime *runtime)
+
+
+
+
+
+// SECTION 2: RUNTIMEVARIABLE HELPERS 
+
+// variable decl, and the relevant helpers below
+// because the RuntimeVariable type is what ends up being the BST element
+struct RuntimeVariable {
+    char *name;
+    Value value;
+};
+typedef struct RuntimeVariable *RuntimeVariable;
+
+static void free_runtimevar( BST_ELEMENT var ) {
+    RuntimeVariable v = var;
+    free(v->name);
+    runtime_destroy_value(v->value);
+}
+
+static int cmp_runtimevar( const char *key, BST_ELEMENT el ) {
+    RuntimeVariable e = el;
+    return strcmp(key, e->name);
+}
+
+static const char *key_runtimevar( BST_ELEMENT el ) {
+    RuntimeVariable e = el;
+    return e->name;
+}
+
+
+
+
+
+
+// SECTION 3: MUTATION LOGIC
+
+// use runtime seed for a random value
+static uint32_t runtime_random(Runtime runtime)
 {
     runtime->rng_state = runtime->rng_state * 1664525u + 1013904223u;
     return runtime->rng_state;
 }
 
-static int runtime_random_bounded(Runtime *runtime, int bound)
+// produce a bounded random value
+static int runtime_random_bounded(Runtime runtime, int bound)
 {
     if (bound <= 0) {
         return 0;
@@ -79,6 +114,7 @@ static int runtime_random_bounded(Runtime *runtime, int bound)
     return (int)(runtime_random(runtime) % (uint32_t)bound);
 }
 
+// produce integer epsilon range - scales with magnitude (as in the sciences)
 static int runtime_integer_epsilon(int value)
 {
     long long magnitude = value;
@@ -90,7 +126,8 @@ static int runtime_integer_epsilon(int value)
     return (int)(magnitude / 20) + 2;
 }
 
-static void runtime_mutate_integer(Runtime *runtime, Value *value)
+// previous helpers build up to integer mutation impl
+static void runtime_mutate_integer(Runtime runtime, Value *value)
 {
     int epsilon = runtime_integer_epsilon(value->as.integer);
     int span = epsilon * 2 + 1;
@@ -99,21 +136,22 @@ static void runtime_mutate_integer(Runtime *runtime, Value *value)
     value->as.integer += offset;
 }
 
-static void runtime_mutate_string(Runtime *runtime, Value *value)
+// string jumbling
+// NOTE: REWORK THIS TO BE MORE TAME FOR HASH KEY ACCESSES
+static void runtime_mutate_string(Runtime runtime, Value *value)
 {
     char *string = value->as.string;
     size_t length;
     size_t i;
 
-    if (string == NULL) {
-        return;
-    }
+    assert(string != NULL);
 
     length = strlen(string);
     if (length < 2) {
         return;
     }
 
+    // character jumbling
     for (i = length - 1; i > 0; i--) {
         size_t j = (size_t)runtime_random_bounded(runtime, (int)i + 1);
         char tmp = string[i];
@@ -122,7 +160,8 @@ static void runtime_mutate_string(Runtime *runtime, Value *value)
     }
 }
 
-static void runtime_mutate_value(Runtime *runtime, Value *value)
+// buildup to variable mutation
+static void runtime_mutate_value(Runtime runtime, Value *value)
 {
     switch (value->kind) {
     case VALUE_KIND_BOOL:
@@ -139,49 +178,35 @@ static void runtime_mutate_value(Runtime *runtime, Value *value)
     }
 }
 
-static RuntimeVariable *runtime_find_variable(Runtime *runtime, const char *name)
+
+
+
+
+
+// SECTION 4: RUNTIME OUTSIDE-FACING FUNCTIONALITY
+
+// linear search
+static RuntimeVariable runtime_find_variable(Runtime runtime, const char *name)
 {
-    size_t i;
+    assert(runtime != NULL && name != NULL);
 
-    if (runtime == NULL || name == NULL) {
-        return NULL;
-    }
-
-    for (i = 0; i < runtime->count; i++) {
-        if (strcmp(runtime->variables[i].name, name) == 0) {
-            return &runtime->variables[i];
-        }
-    }
-
-    return NULL;
+    return bintree_find(runtime->vartree, name);
 }
 
-static bool runtime_grow_variables(Runtime *runtime)
+// initialise runtime
+Runtime runtime_create(void)
 {
-    size_t capacity = runtime->capacity == 0 ? 8 : runtime->capacity * 2;
-    RuntimeVariable *variables = realloc(
-        runtime->variables,
-        capacity * sizeof(*variables)
-    );
-
-    if (variables == NULL) {
-        return false;
-    }
-
-    runtime->variables = variables;
-    runtime->capacity = capacity;
-    return true;
-}
-
-Runtime *runtime_create(void)
-{
-    Runtime *runtime = calloc(1, sizeof(*runtime));
+    Runtime runtime = malloc(sizeof(*runtime));
     uintptr_t address_bits = (uintptr_t)runtime;
 
+    // propagate error
     if (runtime == NULL) {
         return NULL;
     }
 
+    runtime->vartree = (bintreeroot){ .tree = NULL, .fef = &free_runtimevar, .cmpf = &cmp_runtimevar, .keyf = &key_runtimevar };
+
+    // generate rng seed
     runtime->rng_state = (uint32_t)time(NULL)
         ^ (uint32_t)clock()
         ^ (uint32_t)address_bits
@@ -194,31 +219,35 @@ Runtime *runtime_create(void)
     return runtime;
 }
 
-void runtime_destroy(Runtime *runtime)
-{
-    size_t i;
+// freeing runtime structure helper.
+static void runtime_free_vars(Runtime runtime) {
+    free_bintree( runtime->vartree );
+}
 
+// free runtime
+void runtime_destroy(Runtime runtime)
+{
     if (runtime == NULL) {
         return;
     }
 
-    for (i = 0; i < runtime->count; i++) {
-        free(runtime->variables[i].name);
-        runtime_destroy_value(runtime->variables[i].value);
-    }
+    // free variable structure, whatever it may be
+    runtime_free_vars(runtime);
 
-    free(runtime->variables);
+    // free runtime struct
     free(runtime);
 }
 
-Value runtime_load(Runtime *runtime, const char *name)
+// variable access
+Value runtime_load(Runtime runtime, const char *name)
 {
-    RuntimeVariable *variable = runtime_find_variable(runtime, name);
+    // runtime and name assertions are done in helper
+    RuntimeVariable variable = runtime_find_variable(runtime, name);
 
-    if (variable == NULL) {
-        return runtime_default_value();
-    }
+    // program ought to break if I access an unknown variable name
+    assert(variable != NULL);
 
+    // mutation logic
     if (runtime_random_bounded(runtime, 100) == 0) {
         runtime_mutate_value(runtime, &variable->value);
     }
@@ -226,44 +255,48 @@ Value runtime_load(Runtime *runtime, const char *name)
     return variable->value;
 }
 
-void runtime_store(Runtime *runtime, const char *name, Value value)
+// variable assignment
+void runtime_store(Runtime runtime, const char *name, Value value)
 {
-    RuntimeVariable *variable;
     Value stored_value;
 
-    if (runtime == NULL || name == NULL) {
-        return;
-    }
+    assert(runtime != NULL && name != NULL);
 
+    // malloc if necessary
     stored_value = runtime_copy_value(value);
+
+    // case: out of memory
     if (value.kind == VALUE_KIND_STRING && stored_value.as.string == NULL
         && value.as.string != NULL) {
         return;
     }
 
-    variable = runtime_find_variable(runtime, name);
-    if (variable != NULL) {
-        runtime_destroy_value(variable->value);
-        variable->value = stored_value;
-        return;
-    }
+    // this is an element and is therefore freed within var_bst
+    RuntimeVariable variable = malloc(sizeof(struct RuntimeVariable));
+    if (variable == NULL) return;
 
-    if (runtime->count == runtime->capacity && !runtime_grow_variables(runtime)) {
-        runtime_destroy_value(stored_value);
-        return;
-    }
-
-    variable = &runtime->variables[runtime->count];
     variable->name = runtime_strdup(name);
     if (variable->name == NULL) {
         runtime_destroy_value(stored_value);
+        free(variable);
         return;
     }
 
     variable->value = stored_value;
+
+    // attempt reassignment or fresh assignment
+    bool success = bintree_set(&runtime->vartree, variable);
+    // malloc failed
+    if (success == false) {
+        free_runtimevar(variable);
+        free(variable);
+        return;
+    }
+
     runtime->count++;
 }
 
+// equality check
 bool runtime_equal(Value left, Value right)
 {
     if (left.kind != right.kind) {
@@ -271,27 +304,26 @@ bool runtime_equal(Value left, Value right)
     }
 
     switch (left.kind) {
-    case VALUE_KIND_BOOL:
-        return left.as.boolean == right.as.boolean;
-    case VALUE_KIND_INT:
-        return left.as.integer == right.as.integer;
-    case VALUE_KIND_STRING:
-        if (left.as.string == NULL || right.as.string == NULL) {
-            return left.as.string == right.as.string;
-        }
-        return strcmp(left.as.string, right.as.string) == 0;
+        case VALUE_KIND_BOOL:
+            return left.as.boolean == right.as.boolean;
+        case VALUE_KIND_INT:
+            return left.as.integer == right.as.integer;
+        case VALUE_KIND_STRING:
+            if (left.as.string == NULL || right.as.string == NULL) {
+                return left.as.string == right.as.string;
+            }
+            return strcmp(left.as.string, right.as.string) == 0;
     }
 
     return false;
 }
 
-void runtime_print(Runtime *runtime, const char *message)
+// print item
+void runtime_print(Runtime runtime, const char *message)
 {
     (void)runtime;
 
-    if (message == NULL) {
-        return;
-    }
+    assert(message != NULL);
 
     puts(message);
 }
