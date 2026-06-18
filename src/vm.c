@@ -1,6 +1,6 @@
 #include "vm.h"
-#include "runtime.h"
 #include "bytecode.h"
+#include "runtime.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -14,7 +14,6 @@ struct VmState {
     size_t      pc;
 };
 
-// Converts a bytecode constant into the runtime value representation
 static Value constant_to_value(Constant constant) {
     Value v;
     switch (constant->kind) {
@@ -38,8 +37,7 @@ static Value constant_to_value(Constant constant) {
     return v;
 }
 
-// Executes instructions until HALT or the end of the bytecode stream
-static VmResult vm_execute(Bytecode bytecode, Runtime *runtime, VmState state) {
+static VmResult vm_execute(Bytecode bytecode, Runtime runtime, VmState state) {
     while (state->pc < bytecode->instruction_count) {
         Instruction instr = bytecode->instructions[state->pc];
         state->pc++;
@@ -146,7 +144,7 @@ static VmResult vm_execute(Bytecode bytecode, Runtime *runtime, VmState state) {
     return VM_OK;
 }
 
-int vm_run(Bytecode bytecode, Runtime *runtime) {
+int vm_run(Bytecode bytecode, Runtime runtime) {
     if (bytecode == NULL || runtime == NULL) {
         return VM_ERR_NULLPTR;
     }
