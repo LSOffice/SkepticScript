@@ -1,4 +1,4 @@
-#include "../src/runtime.h"
+#include "runtime.h"
 #include "test_runner.h"
 
 #include <stdbool.h>
@@ -58,7 +58,7 @@ static bool test_runtime_equal_compares_representations(void)
 // Checks that stored runtime values can be loaded back by name
 static bool test_store_and_load_round_trips_values(void)
 {
-    Runtime *runtime = runtime_create();
+    Runtime runtime = runtime_create();
     Value loaded;
 
     CHECK(runtime != NULL);
@@ -86,7 +86,7 @@ static bool test_store_and_load_round_trips_values(void)
 // Checks that later stores replace earlier values for the same name
 static bool test_store_replaces_existing_value(void)
 {
-    Runtime *runtime = runtime_create();
+    Runtime runtime = runtime_create();
     Value loaded;
 
     CHECK(runtime != NULL);
@@ -106,7 +106,7 @@ static bool test_store_replaces_existing_value(void)
 // Checks that runtime_store copies string inputs instead of aliasing them
 static bool test_store_copies_string_values(void)
 {
-    Runtime *runtime = runtime_create();
+    Runtime runtime = runtime_create();
     char text[] = "alive";
     Value loaded;
 
@@ -128,7 +128,7 @@ static bool test_store_copies_string_values(void)
 // Checks that repeated loads eventually trigger boolean mutation
 static bool test_load_eventually_applies_boolean_mutation(void)
 {
-    Runtime *runtime = runtime_create();
+    Runtime runtime = runtime_create();
     int i;
     bool saw_false = false;
 
