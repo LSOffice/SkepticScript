@@ -362,7 +362,7 @@ Value runtime_load(Runtime runtime, const char *name)
     assert(variable != NULL);
 
     // mutation logic
-    if (runtime_random_bounded(runtime, 100) == 0) {
+    if (runtime_random_bounded(runtime, 10) == 0) {
         runtime_mutate_value(runtime, &variable->value);
     }
 
