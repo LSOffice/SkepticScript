@@ -49,6 +49,10 @@ bool runtime_integer_bounds(Value value, int *lower, int *upper);
 // simple functions on the wrapped values for now.
 // NOTE: CONSIDER APPLYING MUTATION LOGIC HERE
 bool runtime_equal(Value left, Value right);
+bool runtime_less(Value left, Value right);
+bool runtime_less_equal(Value left, Value right);
+bool runtime_greater(Value left, Value right);
+bool runtime_greater_equal(Value left, Value right);
 void runtime_print(Runtime runtime, const char *message);
 void runtime_print_int(Runtime runtime, int value);
 

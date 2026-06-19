@@ -47,6 +47,47 @@ static Value constant_to_value(Constant constant) {
     return v;
 }
 
+// Applies one comparison opcode to the accumulator and constant operand
+static VmResult vm_compare(Bytecode bytecode, VmState state, Instruction instr)
+{
+    Value rhs;
+    bool result;
+
+    if (!state->acc_valid) {
+        return VM_ERR_BAD_OPERAND;
+    }
+
+    if ((size_t)instr->operand >= bytecode->pool_count) {
+        return VM_ERR_BAD_OPERAND;
+    }
+
+    rhs = constant_to_value(bytecode->pool[instr->operand]);
+
+    switch (instr->op) {
+        case OP_EQ:
+            result = runtime_equal(state->accumulator, rhs);
+            break;
+        case OP_LT:
+            result = runtime_less(state->accumulator, rhs);
+            break;
+        case OP_LTE:
+            result = runtime_less_equal(state->accumulator, rhs);
+            break;
+        case OP_GT:
+            result = runtime_greater(state->accumulator, rhs);
+            break;
+        case OP_GTE:
+            result = runtime_greater_equal(state->accumulator, rhs);
+            break;
+        default:
+            return VM_ERR_UNKNOWN_OP;
+    }
+
+    state->accumulator.kind = VALUE_KIND_BOOL;
+    state->accumulator.as.boolean = result ? VALUE_TRUE : VALUE_FALSE;
+    return VM_OK;
+}
+
 // Loads an integer variable and prints either uncertainty bound
 static VmResult vm_print_bound(Bytecode bytecode, Runtime runtime,
                                Instruction instr, bool upper_bound) {
@@ -116,17 +157,15 @@ static VmResult vm_execute(Bytecode bytecode, Runtime runtime, VmState state) {
                 break;
             }
 
-            case OP_EQ: {
-                if (!state->acc_valid) {
-                    return VM_ERR_BAD_OPERAND;
+            case OP_EQ:
+            case OP_LT:
+            case OP_LTE:
+            case OP_GT:
+            case OP_GTE: {
+                VmResult result = vm_compare(bytecode, state, instr);
+                if (result != VM_OK) {
+                    return result;
                 }
-                if ((size_t)instr->operand >= bytecode->pool_count) {
-                    return VM_ERR_BAD_OPERAND;
-                }
-                Value rhs = constant_to_value(bytecode->pool[instr->operand]);
-                bool result = runtime_equal(state->accumulator, rhs);
-                state->accumulator.kind = VALUE_KIND_BOOL;
-                state->accumulator.as.boolean = result ? VALUE_TRUE : VALUE_FALSE;
                 break;
             }
 

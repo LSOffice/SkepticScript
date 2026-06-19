@@ -513,6 +513,77 @@ bool runtime_equal(Value left, Value right)
     return false;
 }
 
+// convert numeric values to double for ordering comparisons
+static bool runtime_numeric_value(Value value, double *result)
+{
+    if (result == NULL) {
+        return false;
+    }
+
+    switch (value.kind) {
+        case VALUE_KIND_INT:
+            *result = (double)value.as.integer;
+            return true;
+        case VALUE_KIND_FLOAT:
+            *result = value.as.floating;
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool runtime_less(Value left, Value right)
+{
+    double left_value;
+    double right_value;
+
+    if (!runtime_numeric_value(left, &left_value) ||
+        !runtime_numeric_value(right, &right_value)) {
+        return false;
+    }
+
+    return left_value < right_value;
+}
+
+bool runtime_less_equal(Value left, Value right)
+{
+    double left_value;
+    double right_value;
+
+    if (!runtime_numeric_value(left, &left_value) ||
+        !runtime_numeric_value(right, &right_value)) {
+        return false;
+    }
+
+    return left_value <= right_value;
+}
+
+bool runtime_greater(Value left, Value right)
+{
+    double left_value;
+    double right_value;
+
+    if (!runtime_numeric_value(left, &left_value) ||
+        !runtime_numeric_value(right, &right_value)) {
+        return false;
+    }
+
+    return left_value > right_value;
+}
+
+bool runtime_greater_equal(Value left, Value right)
+{
+    double left_value;
+    double right_value;
+
+    if (!runtime_numeric_value(left, &left_value) ||
+        !runtime_numeric_value(right, &right_value)) {
+        return false;
+    }
+
+    return left_value >= right_value;
+}
+
 // print item
 void runtime_print(Runtime runtime, const char *message)
 {

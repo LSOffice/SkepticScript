@@ -72,6 +72,20 @@ static bool test_runtime_equal_compares_representations(void)
     return true;
 }
 
+static bool test_runtime_orders_numeric_values(void)
+{
+    CHECK(runtime_less(int_value(41), int_value(42)));
+    CHECK(runtime_less(float_value(3.5), int_value(4)));
+    CHECK(runtime_less_equal(int_value(42), float_value(42.0)));
+    CHECK(runtime_greater(int_value(43), int_value(42)));
+    CHECK(runtime_greater(float_value(4.5), int_value(4)));
+    CHECK(runtime_greater_equal(float_value(42.0), int_value(42)));
+    CHECK(!runtime_less(string_value("a"), string_value("b")));
+    CHECK(!runtime_greater(bool_value(VALUE_TRUE), bool_value(VALUE_FALSE)));
+
+    return true;
+}
+
 static bool test_runtime_integer_bounds(void)
 {
     int lower;
@@ -262,6 +276,8 @@ int main(void)
     test_runner_init(&runner, "runtime_tests");
     test_runner_run(&runner, "runtime_equal_compares_representations",
                     test_runtime_equal_compares_representations);
+    test_runner_run(&runner, "runtime_orders_numeric_values",
+                    test_runtime_orders_numeric_values);
     test_runner_run(&runner, "runtime_integer_bounds",
                     test_runtime_integer_bounds);
     test_runner_run(&runner, "store_and_load_round_trips_values",

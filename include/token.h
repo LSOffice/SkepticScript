@@ -32,7 +32,11 @@ typedef enum {
 
     TOKEN_COMMA,
     TOKEN_EQUAL,
-    TOKEN_EQUAL_EQUAL
+    TOKEN_EQUAL_EQUAL,
+    TOKEN_LESS,
+    TOKEN_LESS_EQUAL,
+    TOKEN_GREATER,
+    TOKEN_GREATER_EQUAL
 } TokenType;
 
 typedef struct Token *Token;

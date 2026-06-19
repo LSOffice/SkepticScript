@@ -201,10 +201,45 @@ static AstValue parser_value_from_token(Parser parser, Token token) {
     return value;
 }
 
-// Parses name == literal conditions into condition name and expected value tokens
+// Converts comparison tokens into AST comparison operators
+static AstCompareOp parser_compare_op_from_token(Token token) {
+    switch (token->type) {
+        case TOKEN_LESS:
+            return AST_COMPARE_LESS;
+        case TOKEN_LESS_EQUAL:
+            return AST_COMPARE_LESS_EQUAL;
+        case TOKEN_GREATER:
+            return AST_COMPARE_GREATER;
+        case TOKEN_GREATER_EQUAL:
+            return AST_COMPARE_GREATER_EQUAL;
+        case TOKEN_EQUAL_EQUAL:
+        default:
+            return AST_COMPARE_EQUAL;
+    }
+}
+
+// Parses a comparison operator token
+static Token parser_parse_compare_token(Parser parser) {
+    Token token = parser_peek(parser);
+
+    if (parser_match(parser, TOKEN_EQUAL_EQUAL) ||
+        parser_match(parser, TOKEN_LESS) ||
+        parser_match(parser, TOKEN_LESS_EQUAL) ||
+        parser_match(parser, TOKEN_GREATER) ||
+        parser_match(parser, TOKEN_GREATER_EQUAL)) {
+        return parser_previous(parser);
+    }
+
+    parser_report(parser, PARSER_ERR_UNEXPECTED_TOKEN, token,
+                  "expected comparison operator");
+    return NULL;
+}
+
+// Parses name op literal conditions into name, operator, and expected value
 static bool parser_parse_condition_tokens(Parser parser, Token *name,
+                                          Token *operator_token,
                                           Token *value) {
-    if (name == NULL || value == NULL) {
+    if (name == NULL || operator_token == NULL || value == NULL) {
         parser_report(parser, PARSER_ERR_NULL_INPUT, parser_peek(parser),
                       "parser condition output was missing");
         return false;
@@ -216,7 +251,8 @@ static bool parser_parse_condition_tokens(Parser parser, Token *name,
         return false;
     }
 
-    if (parser_consume(parser, TOKEN_EQUAL_EQUAL, "expected ==") == NULL) {
+    *operator_token = parser_parse_compare_token(parser);
+    if (*operator_token == NULL) {
         return false;
     }
 
@@ -226,6 +262,7 @@ static bool parser_parse_condition_tokens(Parser parser, Token *name,
 
 // Builds an AST condition from previously consumed condition tokens
 static AstCondition parser_build_condition(Parser parser, Token name,
+                                           Token operator_token,
                                            Token value_token) {
     AstValue value = parser_value_from_token(parser, value_token);
 
@@ -234,7 +271,9 @@ static AstCondition parser_build_condition(Parser parser, Token name,
     }
 
     AstCondition condition =
-        ast_condition_create(name->start, name->length, value);
+        ast_condition_create_with_op(
+            name->start, name->length,
+            parser_compare_op_from_token(operator_token), value);
 
     if (condition == NULL) {
         parser_report(parser, PARSER_ERR_OUT_OF_MEMORY, name,
@@ -532,6 +571,7 @@ static AstStmt parser_parse_identifier_statement(Parser parser) {
 static AstStmt parser_parse_control_statement(Parser parser) {
     Token keyword = parser_advance(parser);
     Token condition_name;
+    Token condition_operator;
     Token expected_value;
 
     if (parser_consume(parser, TOKEN_LEFT_PAREN, "expected (") == NULL) {
@@ -539,6 +579,7 @@ static AstStmt parser_parse_control_statement(Parser parser) {
     }
 
     if (!parser_parse_condition_tokens(parser, &condition_name,
+                                       &condition_operator,
                                        &expected_value)) {
         return NULL;
     }
@@ -548,7 +589,8 @@ static AstStmt parser_parse_control_statement(Parser parser) {
     }
 
     AstCondition condition =
-        parser_build_condition(parser, condition_name, expected_value);
+        parser_build_condition(parser, condition_name, condition_operator,
+                               expected_value);
     if (condition == NULL) {
         return NULL;
     }

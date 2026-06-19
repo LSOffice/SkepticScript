@@ -334,6 +334,23 @@ static int compiler_add_print_message(Compiler compiler, AstPrintStmt print) {
 }
 
 // Emits LOAD and EQ for an equality condition and returns the name index
+static OpCode compiler_compare_opcode(AstCompareOp op) {
+    switch (op) {
+        case AST_COMPARE_LESS:
+            return OP_LT;
+        case AST_COMPARE_LESS_EQUAL:
+            return OP_LTE;
+        case AST_COMPARE_GREATER:
+            return OP_GT;
+        case AST_COMPARE_GREATER_EQUAL:
+            return OP_GTE;
+        case AST_COMPARE_EQUAL:
+        default:
+            return OP_EQ;
+    }
+}
+
+// Emits LOAD and comparison for a condition and returns the name index
 static int compiler_compile_condition(Compiler compiler,
                                        AstCondition condition) {
     int name_index;
@@ -344,7 +361,8 @@ static int compiler_compile_condition(Compiler compiler,
     value_index = compiler_add_value(compiler, condition->expected_value);
 
     compiler_emit(compiler, OP_LOAD, name_index);
-    compiler_emit(compiler, OP_EQ, value_index);
+    compiler_emit(compiler, compiler_compare_opcode(condition->op),
+                  value_index);
 
     return name_index;
 }
