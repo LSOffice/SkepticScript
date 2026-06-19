@@ -3,7 +3,7 @@
 #include <assert.h>
 #include <stdlib.h>
 
-// I am too lazy to make a generic impl of b-trees.
+// We could have implemented a generic binary tree here - Davin
 
 // storing variables as key-value pairs in binary tree improves fetching efficiency
 struct varbintree {
