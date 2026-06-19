@@ -236,8 +236,7 @@ static void runtime_mutate_float(Runtime runtime, Value *value)
     value->as.floating += (double)offset / (double)scale;
 }
 
-// string jumbling
-// NOTE: REWORK THIS TO BE MORE TAME FOR HASH KEY ACCESSES
+// jumbles string values by swapping random characters
 static void runtime_mutate_string(Runtime runtime, Value *value)
 {
     char *string = value->as.string;

@@ -3,7 +3,7 @@
 
 #include <stdbool.h>
 
-// our simple language has scalar values and strings for now.
+// supported SkepticScript value types
 typedef enum {
     VALUE_KIND_BOOL,
     VALUE_KIND_INT,
@@ -11,13 +11,12 @@ typedef enum {
     VALUE_KIND_STRING
 } ValueKind;
 
-// initially 3-value logic, now scrapped. NOTE: FACTOR THIS OUT LATER
 typedef enum {
     VALUE_TRUE,
     VALUE_FALSE
 } BoolValue;
 
-// representing a value with a union'd type.
+// tagged runtime value used by the VM
 typedef struct {
     ValueKind kind;
     union {
@@ -46,8 +45,7 @@ void runtime_assume_end(Runtime runtime, const char *name);
 // calculate integer uncertainty bounds for a loaded value
 bool runtime_integer_bounds(Value value, int *lower, int *upper);
 
-// simple functions on the wrapped values for now.
-// NOTE: CONSIDER APPLYING MUTATION LOGIC HERE
+// compare already-loaded runtime values
 bool runtime_equal(Value left, Value right);
 bool runtime_less(Value left, Value right);
 bool runtime_less_equal(Value left, Value right);
