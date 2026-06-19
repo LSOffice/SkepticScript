@@ -273,6 +273,14 @@ static Token next_token(Lexer lexer) {
             return make_token(lexer,
                               match(lexer, '=') ? TOKEN_EQUAL_EQUAL
                                                 : TOKEN_EQUAL);
+        case '<':
+            return make_token(lexer,
+                              match(lexer, '=') ? TOKEN_LESS_EQUAL
+                                                : TOKEN_LESS);
+        case '>':
+            return make_token(lexer,
+                              match(lexer, '=') ? TOKEN_GREATER_EQUAL
+                                                : TOKEN_GREATER);
         default:
             return make_error_token(lexer);
     }
@@ -374,6 +382,14 @@ const char *token_type_name(TokenType type) {
             return "equal";
         case TOKEN_EQUAL_EQUAL:
             return "equal equal";
+        case TOKEN_LESS:
+            return "less";
+        case TOKEN_LESS_EQUAL:
+            return "less equal";
+        case TOKEN_GREATER:
+            return "greater";
+        case TOKEN_GREATER_EQUAL:
+            return "greater equal";
     }
 
     return "unknown token";

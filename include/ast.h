@@ -14,6 +14,10 @@ AstValue ast_value_string(const char *start, size_t length);
 // Equality condition constructor for if, assume, and until
 AstCondition ast_condition_create(const char *name_start, size_t name_length,
                                   AstValue expected_value);
+AstCondition ast_condition_create_with_op(const char *name_start,
+                                          size_t name_length,
+                                          AstCompareOp op,
+                                          AstValue expected_value);
 
 // Statement payload constructors
 AstVariableDecl ast_variable_decl_create(const char *name_start,

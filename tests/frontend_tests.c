@@ -125,6 +125,19 @@ static bool test_lexer_recognises_function_keywords(void) {
     return true;
 }
 
+static bool test_lexer_recognises_comparison_operators(void) {
+    TokenArray tokens = lexer_tokenise("a < 1 b <= 2 c > 3 d >= 4");
+
+    CHECK(tokens != NULL);
+    CHECK(tokens->items[1]->type == TOKEN_LESS);
+    CHECK(tokens->items[4]->type == TOKEN_LESS_EQUAL);
+    CHECK(tokens->items[7]->type == TOKEN_GREATER);
+    CHECK(tokens->items[10]->type == TOKEN_GREATER_EQUAL);
+
+    token_array_destroy(tokens);
+    return true;
+}
+
 // Checks that AST constructors can build a nested assume program
 static bool test_ast_constructors_build_program_tree(void) {
     AstProgram program = ast_program_create();
@@ -532,6 +545,34 @@ static bool test_parser_parse_float_condition(void) {
     return true;
 }
 
+static bool test_parser_parse_ordering_conditions(void) {
+    TokenArray tokens =
+        lexer_tokenise("if (count <= 100) { print(\"ok\") }");
+    struct ParserError error;
+    AstProgram program;
+    AstCondition condition;
+
+    CHECK(tokens != NULL);
+
+    program = parser_parse(tokens, &error);
+
+    CHECK(program != NULL);
+    CHECK(error.status == PARSER_OK);
+    CHECK(program->count == 1);
+    CHECK(program->statements[0]->type == AST_STMT_IF);
+
+    condition = program->statements[0]->as.if_stmt->condition;
+    CHECK(source_slice_equals(condition->name_start, condition->name_length,
+                              "count"));
+    CHECK(condition->op == AST_COMPARE_LESS_EQUAL);
+    CHECK(condition->expected_value->kind == AST_VALUE_INT);
+    CHECK(condition->expected_value->as.int_value == 100);
+
+    ast_free_program(program);
+    token_array_destroy(tokens);
+    return true;
+}
+
 // Checks that conditions require equality rather than assignment
 static bool test_parser_rejects_assignment_in_condition(void) {
     TokenArray tokens = lexer_tokenise("if (alive = true) { print(\"bad\") }");
@@ -545,7 +586,7 @@ static bool test_parser_rejects_assignment_in_condition(void) {
     CHECK(program == NULL);
     CHECK(error.status == PARSER_ERR_UNEXPECTED_TOKEN);
     CHECK(error.token->type == TOKEN_EQUAL);
-    CHECK(strstr(error.message, "expected ==") != NULL);
+    CHECK(strstr(error.message, "expected comparison operator") != NULL);
 
     token_array_destroy(tokens);
     return true;
@@ -711,6 +752,50 @@ static bool test_compiler_compiles_bound_builtins(void) {
     return true;
 }
 
+static bool test_compiler_compiles_ordering_conditions(void) {
+    AstProgram less_program =
+        parse_source("if (count < 100) { print(\"lt\") }");
+    AstProgram less_equal_program =
+        parse_source("if (count <= 100) { print(\"lte\") }");
+    AstProgram greater_program =
+        parse_source("if (count > 100) { print(\"gt\") }");
+    AstProgram greater_equal_program =
+        parse_source("if (count >= 100) { print(\"gte\") }");
+    Bytecode less_bytecode;
+    Bytecode less_equal_bytecode;
+    Bytecode greater_bytecode;
+    Bytecode greater_equal_bytecode;
+
+    CHECK(less_program != NULL);
+    CHECK(less_equal_program != NULL);
+    CHECK(greater_program != NULL);
+    CHECK(greater_equal_program != NULL);
+
+    less_bytecode = compiler_compile(less_program);
+    less_equal_bytecode = compiler_compile(less_equal_program);
+    greater_bytecode = compiler_compile(greater_program);
+    greater_equal_bytecode = compiler_compile(greater_equal_program);
+
+    CHECK(less_bytecode != NULL);
+    CHECK(less_equal_bytecode != NULL);
+    CHECK(greater_bytecode != NULL);
+    CHECK(greater_equal_bytecode != NULL);
+    CHECK(less_bytecode->instructions[1]->op == OP_LT);
+    CHECK(less_equal_bytecode->instructions[1]->op == OP_LTE);
+    CHECK(greater_bytecode->instructions[1]->op == OP_GT);
+    CHECK(greater_equal_bytecode->instructions[1]->op == OP_GTE);
+
+    bytecode_destroy(less_bytecode);
+    bytecode_destroy(less_equal_bytecode);
+    bytecode_destroy(greater_bytecode);
+    bytecode_destroy(greater_equal_bytecode);
+    ast_free_program(less_program);
+    ast_free_program(less_equal_program);
+    ast_free_program(greater_program);
+    ast_free_program(greater_equal_program);
+    return true;
+}
+
 // Checks that if statements compile as LOAD, EQ, false jump, body
 static bool test_compiler_compiles_if_statements(void) {
     AstProgram program =
@@ -839,6 +924,8 @@ int main(void) {
                     test_lexer_recognises_float_literals);
     test_runner_run(&runner, "lexer_recognises_function_keywords",
                     test_lexer_recognises_function_keywords);
+    test_runner_run(&runner, "lexer_recognises_comparison_operators",
+                    test_lexer_recognises_comparison_operators);
     test_runner_run(&runner, "ast_constructors_build_program_tree",
                     test_ast_constructors_build_program_tree);
     test_runner_run(&runner, "ast_constructors_cover_if_until_and_ints",
@@ -865,6 +952,8 @@ int main(void) {
                     test_parser_parse_string_condition);
     test_runner_run(&runner, "parser_parse_float_condition",
                     test_parser_parse_float_condition);
+    test_runner_run(&runner, "parser_parse_ordering_conditions",
+                    test_parser_parse_ordering_conditions);
     test_runner_run(&runner, "parser_rejects_assignment_in_condition",
                     test_parser_rejects_assignment_in_condition);
     test_runner_run(&runner, "parser_rejects_identifier_condition_values",
@@ -883,6 +972,8 @@ int main(void) {
                     test_compiler_compiles_function_parameters);
     test_runner_run(&runner, "compiler_compiles_bound_builtins",
                     test_compiler_compiles_bound_builtins);
+    test_runner_run(&runner, "compiler_compiles_ordering_conditions",
+                    test_compiler_compiles_ordering_conditions);
     test_runner_run(&runner, "compiler_compiles_if_statements",
                     test_compiler_compiles_if_statements);
     test_runner_run(&runner, "compiler_compiles_assume_statements",

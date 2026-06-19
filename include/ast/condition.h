@@ -4,10 +4,11 @@
 #include "ast/types.h"
 #include "ast/value.h"
 
-// Stores equality checks like alive == true using source slices
+// Stores comparisons like alive == true or count <= 100 using source slices
 struct AstCondition {
     const char *name_start;
     size_t name_length;
+    AstCompareOp op;
     AstValue expected_value;
 };
 

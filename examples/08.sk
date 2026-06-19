@@ -1,0 +1,92 @@
+do {
+  print("audit: vital sign bounds")
+  lower_b(reading)
+  upper_b(reading)
+} as audit_reading(reading)
+
+do {
+  print("audit: medication stock bounds")
+  lower_b(stock)
+  upper_b(stock)
+} as audit_stock(stock)
+
+do {
+  print("protocol: patient marked stable")
+  audit_reading(pulse)
+  audit_reading(oxygen)
+  audit_stock(medicine)
+} as stable_protocol(pulse, oxygen, medicine)
+
+do {
+  print("protocol: reset patient state")
+  let alive = true
+  let pulse = 72
+  let oxygen = 98
+  let medicine = 40
+} as reset_patient()
+
+let alive = true
+let pulse = 72
+let oxygen = 98
+let medicine = 40
+let room = "north"
+let target_temp = 21.5
+
+print("skeptic hospital triage project")
+
+if (room == "north") {
+  print("room route accepted")
+}
+
+if (target_temp == 21.5) {
+  print("temperature target accepted")
+}
+
+if (pulse >= 60) {
+  print("pulse is above lower safety threshold")
+}
+
+if (oxygen > 90) {
+  print("oxygen is above emergency threshold")
+}
+
+if (medicine <= 50) {
+  print("medicine stock needs monitoring")
+}
+
+stable_protocol(pulse, oxygen, medicine)
+
+assume (alive == true) {
+  print("entering stable patient scope")
+  let alive = false
+  stable_protocol(pulse, oxygen, medicine)
+}
+
+print("post-assume audit")
+stable_protocol(pulse, oxygen, medicine)
+
+until (alive == true) {
+  print("alive flag repaired")
+  let alive = true
+}
+
+until (pulse == 72) {
+  print("pulse repaired")
+  let pulse = 72
+}
+
+until (oxygen == 98) {
+  print("oxygen repaired")
+  let oxygen = 98
+}
+
+until (medicine == 40) {
+  print("medicine stock repaired")
+  let medicine = 40
+}
+
+print("final defensive audit")
+stable_protocol(pulse, oxygen, medicine)
+reset_patient()
+print("after full reset")
+stable_protocol(pulse, oxygen, medicine)

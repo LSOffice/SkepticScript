@@ -130,6 +130,15 @@ AstValue ast_value_string(const char *start, size_t length) {
 
 AstCondition ast_condition_create(const char *name_start, size_t name_length,
                                   AstValue expected_value) {
+    return ast_condition_create_with_op(name_start, name_length,
+                                        AST_COMPARE_EQUAL,
+                                        expected_value);
+}
+
+AstCondition ast_condition_create_with_op(const char *name_start,
+                                          size_t name_length,
+                                          AstCompareOp op,
+                                          AstValue expected_value) {
     if (expected_value == NULL) {
         return NULL;
     }
@@ -143,6 +152,7 @@ AstCondition ast_condition_create(const char *name_start, size_t name_length,
 
     condition->name_start = name_start;
     condition->name_length = name_length;
+    condition->op = op;
     condition->expected_value = expected_value;
 
     return condition;

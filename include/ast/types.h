@@ -12,6 +12,14 @@ typedef enum {
 } AstValueKind;
 
 typedef enum {
+    AST_COMPARE_EQUAL,
+    AST_COMPARE_LESS,
+    AST_COMPARE_LESS_EQUAL,
+    AST_COMPARE_GREATER,
+    AST_COMPARE_GREATER_EQUAL
+} AstCompareOp;
+
+typedef enum {
     AST_STMT_VARIABLE_DECL,
     AST_STMT_IF,
     AST_STMT_ASSUME,
